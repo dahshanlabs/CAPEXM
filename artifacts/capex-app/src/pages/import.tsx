@@ -37,7 +37,7 @@ interface ImportResult {
 export default function ImportBudget() {
   const [file, setFile] = useState<File | null>(null);
   const [year, setYear] = useState(String(CURRENT_YEAR));
-  const [projectId, setProjectId] = useState<string>("");
+  const [projectId, setProjectId] = useState<string>("__auto__");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -76,7 +76,7 @@ export default function ImportBudget() {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("year", year);
-    if (projectId) fd.append("projectId", projectId);
+    if (projectId && projectId !== "__auto__") fd.append("projectId", projectId);
     try {
       const res = await fetch(`${BASE}/api/import/capex-budget`, { method: "POST", body: fd });
       const data = await res.json();
@@ -137,7 +137,7 @@ export default function ImportBudget() {
                 <Select value={projectId} onValueChange={setProjectId}>
                   <SelectTrigger><SelectValue placeholder="Auto-assign (first project)" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Auto-assign</SelectItem>
+                    <SelectItem value="__auto__">Auto-assign (first project)</SelectItem>
                     {projects?.map((p) => (
                       <SelectItem key={p.id} value={String(p.id)}>{p.projectCode} — {p.name}</SelectItem>
                     ))}
