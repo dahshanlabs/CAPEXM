@@ -2,6 +2,7 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "./components/layout/app-layout";
+import { UserProvider } from "./context/user-context";
 
 import Dashboard from "./pages/dashboard";
 import Projects from "./pages/projects";
@@ -35,10 +36,7 @@ import NotFound from "./pages/not-found";
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: {
-      staleTime: 30 * 1000,
-      retry: 1,
-    },
+    queries: { staleTime: 30 * 1000, retry: 1 },
   },
 });
 
@@ -95,7 +93,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
+          <UserProvider>
+            <Router />
+          </UserProvider>
         </WouterRouter>
       </TooltipProvider>
     </QueryClientProvider>
