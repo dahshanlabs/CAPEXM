@@ -1,0 +1,715 @@
+# CAPEX & OPEX Platform — Architecture & Developer Guide
+
+This document describes how the platform is built, how all the pieces connect,
+and exactly what to touch when you need to add or change something.
+
+---
+
+## 1. System Overview
+
+```
+Browser
+  │
+  │  HTTPS (proxied by Replit / nginx in production)
+  ▼
+┌─────────────────────────────────────────────────────────┐
+│  Reverse Proxy  (routes by path prefix)                 │
+│   /      → capex-app   (Vite React, port 21191)         │
+│   /api   → api-server  (Express 5,  port 8080)          │
+└─────────────────────────────────────────────────────────┘
+       │                          │
+       ▼                          ▼
+┌─────────────┐          ┌──────────────────┐
+│  capex-app  │  fetch   │   api-server     │
+│  React SPA  │◄────────►│   Express 5      │
+│  Vite build │          │   Drizzle ORM    │
+└─────────────┘          └────────┬─────────┘
+                                  │  SQL (pg driver)
+                                  ▼
+                         ┌──────────────────┐
+                         │   PostgreSQL 16   │
+                         │  (Replit-managed) │
+                         └──────────────────┘
+```
+
+Everything lives in one **pnpm monorepo**. The frontend and backend are
+completely separate packages that share type definitions through library
+packages under `lib/`.
+
+---
+
+## 2. Monorepo Layout
+
+```
+/
+├── artifacts/
+│   ├── capex-app/          # React + Vite frontend
+│   └── api-server/         # Express 5 backend
+│
+├── lib/
+│   ├── db/                 # Drizzle schema + DB client (@workspace/db)
+│   ├── api-spec/           # OpenAPI spec (source of truth for codegen)
+│   ├── api-zod/            # Zod validators auto-generated from OpenAPI
+│   └── api-client-react/   # TanStack Query hooks auto-generated from OpenAPI
+│
+├── scripts/                # One-off utility scripts (seed data, etc.)
+│
+├── docker-compose.yml      # Local / self-hosted full-stack setup
+├── .env.example            # Environment variable reference
+├── SELF_HOSTING.md         # Deployment guide
+└── ARCHITECTURE.md         # This file
+```
+
+### Package names (used with --filter)
+
+| Directory | Package name |
+|---|---|
+| `artifacts/capex-app` | `@workspace/capex-app` |
+| `artifacts/api-server` | `@workspace/api-server` |
+| `lib/db` | `@workspace/db` |
+| `lib/api-zod` | `@workspace/api-zod` |
+| `lib/api-client-react` | `@workspace/api-client-react` |
+| `scripts` | `@workspace/scripts` |
+
+---
+
+## 3. Frontend Architecture (capex-app)
+
+```
+artifacts/capex-app/src/
+├── App.tsx                  ← route definitions (wouter Switch/Route)
+├── main.tsx                 ← React entry point
+│
+├── context/
+│   └── user-context.tsx     ← active user state + role helpers
+│
+├── components/
+│   ├── layout/
+│   │   ├── app-layout.tsx   ← outer shell (sidebar + main)
+│   │   └── sidebar.tsx      ← navigation + user switcher
+│   └── ui/                  ← shadcn/ui primitives (Button, Card, etc.)
+│
+└── pages/
+    ├── dashboard.tsx
+    ├── capex-list.tsx
+    ├── capex-detail.tsx     ← main workflow page (8 tabs)
+    ├── import.tsx           ← Excel budget import
+    ├── users.tsx            ← admin: create/edit/delete users
+    └── reports/             ← read-only report pages
+```
+
+### Routing
+
+Routing uses **wouter**. All routes live in `App.tsx`.
+
+```tsx
+// To add a new page:
+// 1. Create artifacts/capex-app/src/pages/my-feature.tsx
+// 2. Import it in App.tsx
+// 3. Add a <Route path="/my-feature" component={MyFeature} />
+```
+
+Important: the router is mounted with `base={import.meta.env.BASE_URL}`.
+This means all `href` props in `<Link>` are relative to that base —
+do not include the base path in them (e.g. use `href="/capex"` not `href="/capex"`
+with a manual prefix).
+
+### Active User & Role System
+
+The entire permission system flows from `UserContext`:
+
+```
+UserProvider (App.tsx wraps everything)
+  └─ stores active user in localStorage ("capex_active_user")
+  └─ exposes: activeUser, isDepartment, isBudgetController, isFinance, isOwner
+
+useActiveUser()  ← call in any component to read role/user
+```
+
+Roles and what they unlock:
+
+| Role | Sidebar | Budget figures | Approve | Import | Users |
+|---|---|---|---|---|---|
+| `owner` | Full | ✓ | ✓ | ✓ | ✓ |
+| `budget_controller` | Full | ✓ | ✓ | ✓ | ✓ |
+| `finance` | Full | ✓ | Partial | ✗ | ✗ |
+| `view_only` | Full | ✓ | ✗ | ✗ | ✗ |
+| `department` | Budget Lines only | Hidden | ✗ | ✗ | ✗ |
+
+**To restrict a page or button** to a role:
+
+```tsx
+const { isBudgetController, isOwner } = useActiveUser();
+
+if (!isBudgetController) return <p>Access denied</p>;
+// or conditionally render buttons:
+{isOwner && <Button onClick={deleteItem}>Delete</Button>}
+```
+
+### Data Fetching
+
+Two layers co-exist:
+
+**Layer 1 — Generated hooks** (preferred for core entities):
+```tsx
+import { useListCapexItems, useGetCapexItem } from "@workspace/api-client-react";
+
+const { data, isLoading, error } = useListCapexItems({ year: 2026 });
+```
+These are generated by Orval from the OpenAPI spec. Re-run codegen after
+changing the spec:
+```bash
+pnpm --filter @workspace/api-spec run codegen
+```
+
+**Layer 2 — Direct fetch** (used for newer endpoints not yet in the spec):
+```tsx
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+const { data } = useQuery({
+  queryKey: ["cost-centers"],
+  queryFn: () => fetch(`${BASE}/api/cost-centers`).then(r => r.json()),
+});
+```
+
+Always use `BASE` as the prefix — never hardcode `/api/...` because the
+frontend can be served from a sub-path in production.
+
+---
+
+## 4. Backend Architecture (api-server)
+
+```
+artifacts/api-server/src/
+├── index.ts              ← server bootstrap (pino logger, express setup)
+├── routes/
+│   ├── index.ts          ← registers all routers
+│   ├── health.ts         ← GET /api/healthz
+│   ├── users.ts          ← CRUD /api/users
+│   ├── projects.ts       ← CRUD /api/projects
+│   ├── capexItems.ts     ← CRUD /api/capex-items  (+children, budget-summary)
+│   ├── budgetRequests.ts ← CRUD /api/budget-requests
+│   ├── reallocations.ts  ← CRUD /api/reallocations
+│   ├── purchaseOrders.ts ← CRUD /api/purchase-orders
+│   ├── paymentRequests.ts
+│   ├── forecasts.ts      ← note: /quarterly-report route BEFORE /:id
+│   ├── attachments.ts
+│   ├── poAssets.ts
+│   ├── dashboard.ts
+│   ├── assetRequests.ts  ← cost-centers + asset number requests + CER upload
+│   └── importBudget.ts   ← POST /api/import/capex-budget (xlsx parser)
+```
+
+### Adding a New API Route — Step by Step
+
+**Step 1 — Create the route file:**
+
+```typescript
+// artifacts/api-server/src/routes/myFeature.ts
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { myTable } from "@workspace/db";
+
+const router = Router();
+
+router.get("/my-feature", async (req, res) => {
+  try {
+    const rows = await db.select().from(myTable);
+    res.json(rows);
+  } catch (err) {
+    req.log.error(err);                           // ← always use req.log, never console.log
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+export default router;
+```
+
+**Step 2 — Register it in index.ts:**
+
+```typescript
+// artifacts/api-server/src/routes/index.ts
+import myFeatureRouter from "./myFeature";
+// ...
+router.use(myFeatureRouter);
+```
+
+**Step 3 — Validate inputs with Zod:**
+
+For simple routes you can define schemas inline. For routes that should be
+part of the generated client, add them to the OpenAPI spec first (see §6).
+
+```typescript
+import { z } from "zod/v4";
+
+const CreateMyItemBody = z.object({
+  name: z.string().min(1),
+  amount: z.number().positive(),
+});
+
+router.post("/my-feature", async (req, res) => {
+  const body = CreateMyItemBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.issues });
+  // ...
+});
+```
+
+**Critical rules:**
+- Never use `console.log` — use `req.log.error(err)` in route handlers
+- Always return proper HTTP status codes (400 for validation, 404 for not found, 500 for server errors)
+- Wrap every route body in `try/catch`
+- All monetary values are stored as PostgreSQL `numeric` (string) — convert with `Number()` in responses
+
+---
+
+## 5. Database Architecture
+
+### Schema Files
+
+```
+lib/db/src/schema/
+├── index.ts            ← re-exports everything (import from @workspace/db)
+├── users.ts
+├── projects.ts
+├── capexItems.ts       ← includes segment, strategic_direct, operational_type, cost_center_code
+├── budgetRequests.ts
+├── reallocations.ts
+├── purchaseOrders.ts
+├── paymentRequests.ts
+├── forecasts.ts
+├── attachments.ts
+├── poAssets.ts
+└── activityLog.ts
+```
+
+Cost centers and asset_number_requests are not in Drizzle schema files — they
+were created via raw SQL migrations and are accessed with `db.execute(sql\`...\`)`.
+
+### Adding a New Table — Step by Step
+
+**Step 1 — Create the schema file:**
+
+```typescript
+// lib/db/src/schema/myEntity.ts
+import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+
+export const myEntityTable = pgTable("my_entities", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  capexId: integer("capex_id").references(() => capexItemsTable.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const insertMyEntitySchema = createInsertSchema(myEntityTable)
+  .omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertMyEntity = z.infer<typeof insertMyEntitySchema>;
+export type MyEntity = typeof myEntityTable.$inferSelect;
+```
+
+**Step 2 — Export from the index:**
+
+```typescript
+// lib/db/src/schema/index.ts
+export * from "./myEntity";
+```
+
+**Step 3 — Push to the database (development):**
+
+```bash
+pnpm --filter @workspace/db run push
+```
+
+**Step 4 — For production**, run the equivalent `ALTER TABLE` or `CREATE TABLE`
+SQL directly on the production database.
+
+### Adding a Column to an Existing Table
+
+```typescript
+// In the schema file — add the column definition:
+myNewColumn: text("my_new_column"),
+
+// Then push to dev DB:
+// pnpm --filter @workspace/db run push
+
+// For production, run raw SQL:
+// ALTER TABLE my_entities ADD COLUMN IF NOT EXISTS my_new_column text;
+```
+
+### Drizzle Query Patterns
+
+```typescript
+import { db } from "@workspace/db";
+import { myEntityTable, usersTable } from "@workspace/db";
+import { eq, and, sql } from "drizzle-orm";
+
+// SELECT with JOIN
+const rows = await db
+  .select({
+    id: myEntityTable.id,
+    name: myEntityTable.name,
+    userName: usersTable.name,
+  })
+  .from(myEntityTable)
+  .leftJoin(usersTable, eq(myEntityTable.userId, usersTable.id))
+  .where(eq(myEntityTable.capexId, 5));
+
+// INSERT
+const [row] = await db.insert(myEntityTable).values({ name: "New item" }).returning();
+
+// UPDATE
+await db.update(myEntityTable)
+  .set({ name: "Updated", updatedAt: new Date() })
+  .where(eq(myEntityTable.id, 1));
+
+// DELETE
+await db.delete(myEntityTable).where(eq(myEntityTable.id, 1));
+```
+
+---
+
+## 6. API Contract & Code Generation
+
+The platform uses a **contract-first** approach for its core entities:
+
+```
+lib/api-spec/          ← OpenAPI YAML (source of truth)
+        │
+        │ pnpm --filter @workspace/api-spec run codegen
+        ▼
+lib/api-zod/src/generated/     ← Zod schemas for server-side validation
+lib/api-client-react/src/generated/  ← TanStack Query hooks for frontend
+```
+
+**When to use codegen:** For entities that are part of the stable core API
+(users, projects, capex-items, budget-requests, etc.).
+
+**When to use direct fetch:** For newer endpoints that change frequently
+(asset-requests, cost-centers, import) — define the Zod schema inline
+in the route file instead.
+
+**To add a new endpoint to codegen:**
+1. Add the path to `lib/api-spec/src/openapi.yaml`
+2. Run `pnpm --filter @workspace/api-spec run codegen`
+3. Use the generated hook in the frontend, and the generated Zod schema in the route
+
+---
+
+## 7. Role-Based Access Control (RBAC) — Deep Dive
+
+### How Roles Work
+
+Roles are stored in the `users` table (PostgreSQL enum `user_role`).
+The active user is selected in the sidebar "Viewing as" dropdown and stored in
+`localStorage`. This is a **demo/simulation** model — in a production deployment
+with real login (e.g. Clerk Auth or Replit Auth), the active user would come
+from the server session, not localStorage.
+
+### Role Definitions
+
+```
+owner            → full control (all features + user management)
+budget_controller → same as owner except cannot manage other users
+finance          → can fill asset numbers + issue asset requests
+view_only        → read-only access to all data
+department       → restricted: only sees their asset class's budget lines
+                   (matched by user.department === capex_item.category)
+```
+
+### Adding a New Permission Check
+
+**Frontend** (UI visibility):
+```tsx
+const { isOwner, isBudgetController, isFinance } = useActiveUser();
+
+// Show only to admins
+{(isOwner || isBudgetController) && <Button>Approve</Button>}
+
+// Department users see their items only
+const { activeUser, isDepartment } = useActiveUser();
+const filtered = isDepartment
+  ? items.filter(i => i.category === activeUser?.department)
+  : items;
+```
+
+**Backend** (enforce at API level — current state, recommended for production):
+```typescript
+// In any route handler, read the user ID from the request header
+// (once real authentication is added — see §11 for how to add auth)
+const userId = Number(req.headers["x-user-id"]);
+const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+if (!user || user.role !== "owner") {
+  return res.status(403).json({ error: "Forbidden" });
+}
+```
+
+### Department Filtering Logic
+
+Department users can only see CAPEX lines that match their `department` field
+against the capex item's `category` field:
+
+```
+user.department = "Lab Equipment"  →  shows capex_items WHERE category = 'Lab Equipment'
+user.department = "Machinery & Equipment" → shows only production lines
+```
+
+The five valid category values are: `Buildings`, `Fixtures & Furniture`,
+`Lab Equipment`, `Machinery & Equipment`, `Tools`.
+
+---
+
+## 8. Multi-User Setup
+
+### Current Model (Simulation)
+
+The app currently uses a **user switcher** in the sidebar for demonstration.
+Anyone can switch to any user. This is intentional for demos and testing.
+
+### Adding Real Login (recommended for production)
+
+The cleanest upgrade path is to add **Clerk Auth** or **Replit Auth**:
+
+1. Add authentication middleware to the API server that reads the session/JWT
+2. Map the authenticated identity to a `users` table row
+3. Replace the `localStorage` active user with the server-provided user object
+4. Remove the sidebar user switcher
+
+Until real auth is added, access control is frontend-only (UI hides buttons
+but the API does not enforce it). See §11 for next steps on this.
+
+### Admin Capabilities (current)
+
+The admin (owner/budget_controller) can do everything through the UI:
+
+| Task | Where |
+|---|---|
+| Create a user | `/users` → "Add User" button |
+| Edit a user's role or department | `/users` → click user row |
+| Deactivate a user | `/users` → toggle "Active" |
+| Delete a user | `/users` → delete button |
+| Import annual budget | `/import` → upload xlsx |
+| Manage cost centers | via the asset request form Cost Center dropdown |
+| Approve budget requests | `/approvals` or `/budget-requests/:id` |
+| Approve reallocations | `/approvals` or `/reallocations/:id` |
+| Approve/issue asset number requests | `/capex/:id` → Asset Requests tab |
+
+### Adding New Admin Features
+
+1. Create the page under `artifacts/capex-app/src/pages/`
+2. Add a route in `App.tsx`
+3. Add the nav item to `FULL_NAV` in `sidebar.tsx` (not `DEPT_NAV`)
+4. Gate the page with `const { isOwner } = useActiveUser()` at the top
+
+---
+
+## 9. File Upload Pattern
+
+Used by: CER documents (asset requests), Excel import (budget sheet).
+
+**Backend** — multer middleware:
+```typescript
+import multer from "multer";
+
+// Memory storage (for parsing in-process, e.g. xlsx import)
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+// Disk storage (for files that must be downloaded later)
+const upload = multer({ storage: multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, path.join(process.cwd(), "uploads")),
+  filename: (_req, file, cb) => cb(null, `${Date.now()}${path.extname(file.originalname)}`),
+})});
+
+router.post("/my-upload", upload.single("file"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  // req.file.buffer  (memoryStorage)
+  // req.file.path    (diskStorage)
+});
+```
+
+**Frontend** — FormData fetch:
+```tsx
+const fd = new FormData();
+fd.append("file", selectedFile);
+fd.append("year", "2026");
+
+const res = await fetch(`${BASE}/api/my-upload`, { method: "POST", body: fd });
+```
+
+---
+
+## 10. Excel Import Feature
+
+**API endpoint:** `POST /api/import/capex-budget`
+
+**How the column detection works:**
+
+The importer scans the first 5 rows of the sheet looking for a row that
+contains recognizable header keywords (aliases). It then maps each column
+to a canonical field name:
+
+```
+"Capex ID" / "CAPEX Code"           → capex_code  (required)
+"Description"                        → description
+"Asset class Name" / "Asset Type"    → category
+"Segment"                            → segment
+"Strategic/Direct"                   → strategic_direct
+"Operational/Non-Operational"        → operational_type
+"Cost Center"                        → cost_center_code
+"Total 2026 FY Original Budget" etc  → approved_budget
+```
+
+**To add a new column alias**, edit the `COL_ALIASES` object in
+`artifacts/api-server/src/routes/importBudget.ts`.
+
+**Import logic:**
+- If a `capex_code` already exists → UPDATE the row
+- If it does not exist → INSERT a new row
+- Rows with no `capex_code` value → skipped
+- Invalid budget numbers → logged as errors, row skipped
+
+---
+
+## 11. What to Build Next (Recommended Upgrades)
+
+These are the most impactful improvements in priority order:
+
+### Priority 1 — Real Authentication
+
+The app currently uses localStorage for the "active user." For real multi-user
+production use, add server-side session authentication.
+
+**Option A: Clerk Auth** (easiest, handles login UI, email, Google/Apple SSO)
+- Read `.local/skills/clerk-auth/SKILL.md` for setup steps
+- After setup: the JWT from Clerk maps to a `users.email` row
+
+**Option B: Replit Auth** (OIDC/PKCE, works without external service)
+- Read `.local/skills/replit-auth/SKILL.md`
+
+**What changes:**
+- API server adds session middleware + `/api/auth/me` route
+- Frontend replaces the user switcher with a proper login page
+- The sidebar removes "Viewing as" and shows the logged-in user
+- Backend routes enforce roles server-side using `req.session.userId`
+
+### Priority 2 — Server-Side Role Enforcement
+
+Today, the API accepts any request from any caller. After adding auth,
+add a middleware to all write routes:
+
+```typescript
+// artifacts/api-server/src/middleware/requireRole.ts
+export function requireRole(...roles: string[]) {
+  return async (req, res, next) => {
+    const user = req.session?.user;
+    if (!user || !roles.includes(user.role)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    next();
+  };
+}
+
+// Usage in a route file:
+import { requireRole } from "../middleware/requireRole";
+router.post("/capex-items", requireRole("owner", "budget_controller"), async (req, res) => { ... });
+```
+
+### Priority 3 — Email Notifications
+
+When a budget request is submitted or approved, send an email to the relevant user.
+
+**Option:** Use an email service (SendGrid, Resend, etc.) called from the route
+handler after the DB write.
+
+### Priority 4 — Audit Log
+
+The `activity_log` table already exists. Wire it up so every write operation
+(create/update/approve/reject) inserts an activity log row automatically:
+
+```typescript
+await db.insert(activityLogTable).values({
+  action: "approved",
+  entityType: "budget_request",
+  entityId: item.id,
+  userId: req.session.userId,
+  description: `Budget request ${item.requestCode} approved`,
+});
+```
+
+### Priority 5 — Real-Time Updates
+
+If multiple users need to see live updates (e.g. approvals appear without refresh),
+add a WebSocket layer using `ws` or `socket.io` on the API server.
+
+---
+
+## 12. Development Workflow
+
+### Running locally
+
+```bash
+# Start the database
+docker compose up db -d
+
+# Start the API (Terminal 1)
+pnpm --filter @workspace/api-server run dev
+
+# Start the frontend (Terminal 2)
+pnpm --filter @workspace/capex-app run dev
+```
+
+### Making a change — checklist
+
+| Change type | Files to touch |
+|---|---|
+| New page | `pages/my-page.tsx` → `App.tsx` → `sidebar.tsx` |
+| New API route | `routes/myRoute.ts` → `routes/index.ts` |
+| New DB table | `lib/db/src/schema/myTable.ts` → `lib/db/src/schema/index.ts` → `pnpm --filter @workspace/db run push` |
+| New DB column | Add to schema file → `push` → also write `ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...` for production |
+| New OpenAPI endpoint | `lib/api-spec/src/openapi.yaml` → `pnpm --filter @workspace/api-spec run codegen` |
+| Change cost centers | `UPDATE cost_centers SET ...` or `INSERT INTO cost_centers ...` SQL |
+| Change asset types | Update the 5-item list in `capex-detail.tsx` Class dropdown + any filter dropdowns |
+
+### TypeScript typecheck
+
+```bash
+pnpm run typecheck        # full check (libs + all artifacts)
+pnpm run typecheck:libs   # libs only (faster)
+```
+
+### Key rules to never break
+
+1. **Never use `console.log` in the API server** — use `req.log.error()` or `req.log.info()`
+2. **Never hardcode ports** — always read from `process.env.PORT`
+3. **Never hardcode `/api/...` in the frontend** — always prefix with `BASE = import.meta.env.BASE_URL.replace(/\/$/, "")`
+4. **`SelectItem` must never have `value=""`** — use a sentinel like `"__none__"` instead
+5. **Monetary values are `numeric` strings in DB** — always convert with `Number()` before sending to the client
+6. **Define `/forecasts/quarterly-report` before `/forecasts/:id`** in the router to avoid the wildcard catching it first
+7. **All new routes go through `routes/index.ts`** — never add routers directly to the Express app in `index.ts`
+
+---
+
+## 13. Environment Variables Reference
+
+| Variable | Where used | Description |
+|---|---|---|
+| `DATABASE_URL` | api-server | PostgreSQL connection string |
+| `SESSION_SECRET` | api-server | Signing key for sessions (min 32 chars) |
+| `NODE_ENV` | api-server | `development` or `production` |
+| `PORT` | api-server | Listening port (default 8080) |
+| `BASE_PATH` | api-server | URL prefix (default `/api`) |
+| `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE` | api-server, db tools | Individual PG connection vars |
+
+For local setup copy `.env.example` to `.env` and fill in values.
+For production, set these as secrets in your hosting platform.
+
+---
+
+## 14. Shared Libraries Reference
+
+| Package | What it exports | When to use |
+|---|---|---|
+| `@workspace/db` | Drizzle client `db`, all table objects, all schema types | In any API route that queries the database |
+| `@workspace/api-zod` | Zod schemas for request validation (generated) | In API routes for core entities |
+| `@workspace/api-client-react` | TanStack Query hooks (generated) | In React components for core entities |
