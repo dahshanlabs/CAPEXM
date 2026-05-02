@@ -4,14 +4,15 @@ import { PageHeader } from "@/components/layout/app-layout";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/status-badge";
 import { BudgetBar } from "@/components/budget-bar";
-import { Badge } from "@/components/ui/badge";
 import { formatCurrency, formatCompactCurrency } from "@/lib/format";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Search, ExternalLink, ClipboardList } from "lucide-react";
+import { Search, ExternalLink, ClipboardList, TrendingUp, Wallet, ArrowRightLeft } from "lucide-react";
 import { useActiveUser } from "@/context/user-context";
+import { cn } from "@/lib/utils";
 
 export default function CapexList() {
   const [search, setSearch] = useState("");
@@ -32,133 +33,229 @@ export default function CapexList() {
 
   const totalBudget = filtered.reduce((s, c) => s + c.approvedBudget, 0);
   const totalCommitted = filtered.reduce((s, c) => s + c.committedAmount, 0);
+  const totalPaid = filtered.reduce((s, c) => s + c.paidAmount, 0);
 
   const pageTitle = isDepartment
     ? `${activeUser?.department ?? "Department"} Budget Lines`
     : "CAPEX Items";
 
-  const pageSubtitle = isDepartment
-    ? `${filtered.length} lines — submit asset number requests to finance`
-    : `${filtered.length} lines · ${formatCompactCurrency(totalBudget)} total · ${formatCompactCurrency(totalCommitted)} committed`;
-
   return (
     <div className="flex-1 overflow-y-auto">
-      <PageHeader title={pageTitle} subtitle={pageSubtitle} />
+      <PageHeader
+        title={pageTitle}
+        subtitle={
+          isDepartment
+            ? `${filtered.length} lines — submit asset number requests to finance`
+            : `${filtered.length} lines · ${formatCompactCurrency(totalBudget)} total`
+        }
+        actions={
+          !isDepartment ? (
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-primary/40 inline-block" />
+                Committed: <strong className="text-foreground ml-0.5">{formatCompactCurrency(totalCommitted)}</strong>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-primary inline-block" />
+                Paid: <strong className="text-foreground ml-0.5">{formatCompactCurrency(totalPaid)}</strong>
+              </span>
+            </div>
+          ) : undefined
+        }
+      />
 
-      <div className="p-8 space-y-4">
+      <div className="p-8 space-y-5">
+
+        {/* Search & filter bar */}
         <div className="flex gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder={isDepartment ? "Search budget lines..." : "Search CAPEX..."}
-              className="pl-9"
+              placeholder={isDepartment ? "Search budget lines..." : "Search by code or description..."}
+              className="pl-9 bg-background border-border/70 focus-visible:border-primary/60"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-36"><SelectValue placeholder="Status" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Statuses</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="on_hold">On Hold</SelectItem>
-              <SelectItem value="closed">Closed</SelectItem>
-            </SelectContent>
-          </Select>
+          {!isDepartment && (
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-40 border-border/70">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="on_hold">On Hold</SelectItem>
+                <SelectItem value="closed">Closed</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
+        {/* Table */}
         {isLoading ? (
-          <div className="space-y-2">{Array(6).fill(0).map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
+          <div className="space-y-2">
+            {Array(6).fill(0).map((_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-16 text-muted-foreground">
-            <ClipboardList className="w-10 h-10 mx-auto mb-3 opacity-20" />
-            <p className="font-medium text-sm">No budget lines found</p>
+          <div className="text-center py-20 text-muted-foreground">
+            <ClipboardList className="w-12 h-12 mx-auto mb-3 opacity-15" />
+            <p className="font-semibold text-sm">No budget lines found</p>
             {isDepartment && (
-              <p className="text-xs mt-1">
+              <p className="text-xs mt-1 text-muted-foreground/70">
                 No CAPEX lines are assigned to {activeUser?.department ?? "your department"} yet.
               </p>
             )}
           </div>
         ) : isDepartment ? (
-          /* ── Department restricted table (no budget values) ── */
-          <div className="border border-border rounded-lg overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 border-b border-border">
-                <tr>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Code</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Description</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Category</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</th>
-                  <th className="px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide text-right">Request Assets</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((c) => (
-                  <tr key={c.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3 font-mono text-xs">{c.capexCode}</td>
-                    <td className="px-4 py-3 max-w-xs">{c.description}</td>
-                    <td className="px-4 py-3">
-                      {c.category && (
-                        <Badge variant="secondary" className="text-xs font-normal">{c.category}</Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
-                    <td className="px-4 py-3 text-right">
-                      <Link href={`/capex/${c.id}`}>
-                        <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7">
-                          <ClipboardList className="w-3 h-3" /> Submit Request
-                        </Button>
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DeptTable items={filtered} />
         ) : (
-          /* ── Full table (budget_controller / owner / finance) ── */
-          <div className="border border-border rounded-lg overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 border-b border-border">
-                <tr>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Code</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Project</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Description</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Budget</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Committed</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Remaining</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide w-32">Bar</th>
-                  <th className="px-4 py-3 w-10" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((c) => (
-                  <tr key={c.id} className={`hover:bg-muted/30 transition-colors ${c.parentCapexId ? "bg-muted/10" : ""}`}>
-                    <td className="px-4 py-3 font-mono text-xs">{c.parentCapexId ? "↳ " : ""}{c.capexCode}</td>
-                    <td className="px-4 py-3">
-                      <Link href={`/projects/${c.projectId}`} className="text-xs text-muted-foreground hover:text-primary">{c.projectCode ?? "-"}</Link>
-                    </td>
-                    <td className="px-4 py-3 max-w-xs truncate">{c.description}</td>
-                    <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
-                    <td className="px-4 py-3 text-right font-mono text-xs">{formatCurrency(c.approvedBudget)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-xs">{formatCurrency(c.committedAmount)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-xs">{formatCurrency(c.remainingBudget)}</td>
-                    <td className="px-4 py-3 w-32">
-                      <BudgetBar committed={c.committedAmount} paid={c.paidAmount} total={c.approvedBudget || 1} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link href={`/capex/${c.id}`}>
-                        <Button variant="ghost" size="icon" className="w-7 h-7"><ExternalLink className="w-3 h-3" /></Button>
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <FullTable items={filtered} />
         )}
       </div>
+    </div>
+  );
+}
+
+function DeptTable({ items }: { items: any[] }) {
+  return (
+    <div className="border border-border/60 rounded-xl overflow-hidden shadow-sm">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/30 border-b border-border/60">
+          <tr>
+            {["Code", "Description", "Category", "Status", "Request"].map((h, i) => (
+              <th
+                key={h}
+                className={cn(
+                  "px-4 py-3 text-[10px] font-bold text-muted-foreground uppercase tracking-widest",
+                  i === 4 ? "text-right" : "text-left"
+                )}
+              >
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/40">
+          {items.map((c) => (
+            <tr key={c.id} className="hover:bg-muted/20 transition-colors group">
+              <td className="px-4 py-3 font-mono text-xs font-medium text-muted-foreground">{c.capexCode}</td>
+              <td className="px-4 py-3 font-medium text-sm max-w-xs">{c.description}</td>
+              <td className="px-4 py-3">
+                {c.category && (
+                  <Badge variant="secondary" className="text-[10px] font-semibold">
+                    {c.category}
+                  </Badge>
+                )}
+              </td>
+              <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
+              <td className="px-4 py-3 text-right">
+                <Link href={`/capex/${c.id}`}>
+                  <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7 border-primary/30 text-primary hover:bg-primary/5">
+                    <ClipboardList className="w-3 h-3" /> Submit Request
+                  </Button>
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FullTable({ items }: { items: any[] }) {
+  return (
+    <div className="border border-border/60 rounded-xl overflow-hidden shadow-sm">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/30 border-b border-border/60">
+          <tr>
+            {[
+              { label: "Code", align: "left" },
+              { label: "Project", align: "left" },
+              { label: "Description", align: "left" },
+              { label: "Status", align: "left" },
+              { label: "Budget", align: "right" },
+              { label: "Committed", align: "right" },
+              { label: "Remaining", align: "right" },
+              { label: "Utilisation", align: "left" },
+              { label: "", align: "left" },
+            ].map(({ label, align }) => (
+              <th
+                key={label}
+                className={cn(
+                  "px-4 py-3 text-[10px] font-bold text-muted-foreground uppercase tracking-widest whitespace-nowrap",
+                  align === "right" ? "text-right" : "text-left"
+                )}
+              >
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/40">
+          {items.map((c) => {
+            const isChild = !!c.parentCapexId;
+            const utilPct = c.approvedBudget > 0 ? (c.committedAmount / c.approvedBudget) * 100 : 0;
+            const overBudget = utilPct > 100;
+            return (
+              <tr
+                key={c.id}
+                className={cn(
+                  "hover:bg-muted/20 transition-colors group",
+                  isChild ? "bg-muted/[0.04]" : ""
+                )}
+              >
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-1.5">
+                    {isChild && (
+                      <ArrowRightLeft className="w-3 h-3 text-muted-foreground/40 shrink-0 rotate-90" />
+                    )}
+                    <span className={cn("font-mono text-xs", isChild ? "text-muted-foreground" : "font-semibold text-foreground/80")}>
+                      {c.capexCode}
+                    </span>
+                  </div>
+                </td>
+                <td className="px-4 py-3">
+                  <Link href={`/projects/${c.projectId}`} className="text-xs text-primary/70 hover:text-primary font-medium transition-colors">
+                    {c.projectCode ?? "—"}
+                  </Link>
+                </td>
+                <td className="px-4 py-3 max-w-xs">
+                  <span className="text-sm text-foreground/90 leading-tight line-clamp-1">{c.description}</span>
+                </td>
+                <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
+                <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">{formatCurrency(c.approvedBudget)}</td>
+                <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-foreground">{formatCurrency(c.committedAmount)}</td>
+                <td className={cn("px-4 py-3 text-right font-mono text-xs font-semibold", overBudget ? "text-red-500" : "text-emerald-500")}>
+                  {formatCurrency(c.remainingBudget)}
+                </td>
+                <td className="px-4 py-3 w-28">
+                  <div className="space-y-0.5">
+                    <BudgetBar
+                      committed={c.committedAmount}
+                      paid={c.paidAmount}
+                      total={c.approvedBudget || 1}
+                    />
+                    <p className="text-[9px] text-muted-foreground/60 text-right">{utilPct.toFixed(0)}%</p>
+                  </div>
+                </td>
+                <td className="px-4 py-3">
+                  <Link href={`/capex/${c.id}`}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="w-7 h-7 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/10 hover:text-primary"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                    </Button>
+                  </Link>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
