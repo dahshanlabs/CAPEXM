@@ -46,6 +46,7 @@ router.get("/capex-items", async (req, res) => {
     if (query.data.year) conditions.push(eq(capexItemsTable.year, query.data.year));
     if (query.data.parentId) conditions.push(eq(capexItemsTable.parentCapexId, query.data.parentId));
     if (query.data.status) conditions.push(sql`${capexItemsTable.status} = ${query.data.status}`);
+    if (query.data.category) conditions.push(eq(capexItemsTable.category, query.data.category));
 
     const rows = await db
       .select({
