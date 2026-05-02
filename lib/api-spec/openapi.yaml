@@ -3,20 +3,40 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: CAPEX & OPEX Management Platform API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: users
+    description: User management
+  - name: projects
+    description: Project management
+  - name: capex-items
+    description: CAPEX line items
+  - name: budget-requests
+    description: Budget request workflow
+  - name: reallocations
+    description: Budget reallocation between CAPEX lines
+  - name: purchase-orders
+    description: Purchase orders
+  - name: payment-requests
+    description: Payment requests per PO
+  - name: forecasts
+    description: Monthly/quarterly forecasting
+  - name: attachments
+    description: File attachments
+  - name: dashboard
+    description: Summary and analytics
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +44,952 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ─── Users ───────────────────────────────────────────────────────────────────
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserBody"
+      responses:
+        "201":
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    put:
+      operationId: updateUser
+      tags: [users]
+      summary: Update a user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserBody"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete a user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ─── Projects ────────────────────────────────────────────────────────────────
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: List all projects
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectBody"
+      responses:
+        "201":
+          description: Created project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+
+  /projects/{id}:
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: Get project by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+    put:
+      operationId: updateProject
+      tags: [projects]
+      summary: Update a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectBody"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+    delete:
+      operationId: deleteProject
+      tags: [projects]
+      summary: Delete a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /projects/{id}/capex-items:
+    get:
+      operationId: getProjectCapexItems
+      tags: [projects]
+      summary: Get all CAPEX items for a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: CAPEX items for this project
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CapexItem"
+
+  # ─── CAPEX Items ──────────────────────────────────────────────────────────────
+  /capex-items:
+    get:
+      operationId: listCapexItems
+      tags: [capex-items]
+      summary: List all CAPEX items
+      parameters:
+        - name: projectId
+          in: query
+          schema:
+            type: integer
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: parentId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of CAPEX items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CapexItem"
+    post:
+      operationId: createCapexItem
+      tags: [capex-items]
+      summary: Create a CAPEX item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCapexItemBody"
+      responses:
+        "201":
+          description: Created CAPEX item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapexItem"
+
+  /capex-items/{id}:
+    get:
+      operationId: getCapexItem
+      tags: [capex-items]
+      summary: Get CAPEX item by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: CAPEX item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapexItem"
+    put:
+      operationId: updateCapexItem
+      tags: [capex-items]
+      summary: Update a CAPEX item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCapexItemBody"
+      responses:
+        "200":
+          description: Updated CAPEX item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapexItem"
+    delete:
+      operationId: deleteCapexItem
+      tags: [capex-items]
+      summary: Delete a CAPEX item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /capex-items/{id}/children:
+    get:
+      operationId: getCapexItemChildren
+      tags: [capex-items]
+      summary: Get child CAPEX items
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Child CAPEX items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CapexItem"
+
+  /capex-items/{id}/budget-summary:
+    get:
+      operationId: getCapexBudgetSummary
+      tags: [capex-items]
+      summary: Get budget summary for a CAPEX item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Budget summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapexBudgetSummary"
+
+  # ─── Budget Requests ──────────────────────────────────────────────────────────
+  /budget-requests:
+    get:
+      operationId: listBudgetRequests
+      tags: [budget-requests]
+      summary: List budget requests
+      parameters:
+        - name: capexId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: requestedBy
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Budget requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BudgetRequest"
+    post:
+      operationId: createBudgetRequest
+      tags: [budget-requests]
+      summary: Submit a budget request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBudgetRequestBody"
+      responses:
+        "201":
+          description: Created budget request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetRequest"
+
+  /budget-requests/{id}:
+    get:
+      operationId: getBudgetRequest
+      tags: [budget-requests]
+      summary: Get budget request by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Budget request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetRequest"
+    put:
+      operationId: updateBudgetRequest
+      tags: [budget-requests]
+      summary: Update budget request (approve/reject/etc)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBudgetRequestBody"
+      responses:
+        "200":
+          description: Updated budget request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetRequest"
+
+  # ─── Reallocations ────────────────────────────────────────────────────────────
+  /reallocations:
+    get:
+      operationId: listReallocations
+      tags: [reallocations]
+      summary: List reallocations
+      parameters:
+        - name: capexId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Reallocations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Reallocation"
+    post:
+      operationId: createReallocation
+      tags: [reallocations]
+      summary: Submit a reallocation request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReallocationBody"
+      responses:
+        "201":
+          description: Created reallocation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reallocation"
+
+  /reallocations/{id}:
+    get:
+      operationId: getReallocation
+      tags: [reallocations]
+      summary: Get reallocation by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reallocation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reallocation"
+    put:
+      operationId: updateReallocation
+      tags: [reallocations]
+      summary: Approve or reject a reallocation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReallocationBody"
+      responses:
+        "200":
+          description: Updated reallocation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reallocation"
+
+  # ─── Purchase Orders ──────────────────────────────────────────────────────────
+  /purchase-orders:
+    get:
+      operationId: listPurchaseOrders
+      tags: [purchase-orders]
+      summary: List purchase orders
+      parameters:
+        - name: capexId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Purchase orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PurchaseOrder"
+    post:
+      operationId: createPurchaseOrder
+      tags: [purchase-orders]
+      summary: Create a purchase order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePurchaseOrderBody"
+      responses:
+        "201":
+          description: Created PO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+
+  /purchase-orders/{id}:
+    get:
+      operationId: getPurchaseOrder
+      tags: [purchase-orders]
+      summary: Get PO by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Purchase order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+    put:
+      operationId: updatePurchaseOrder
+      tags: [purchase-orders]
+      summary: Update a purchase order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePurchaseOrderBody"
+      responses:
+        "200":
+          description: Updated PO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+
+  # ─── Payment Requests ─────────────────────────────────────────────────────────
+  /payment-requests:
+    get:
+      operationId: listPaymentRequests
+      tags: [payment-requests]
+      summary: List payment requests
+      parameters:
+        - name: poId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentRequest"
+    post:
+      operationId: createPaymentRequest
+      tags: [payment-requests]
+      summary: Create a payment request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequestBody"
+      responses:
+        "201":
+          description: Created payment request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRequest"
+
+  /payment-requests/{id}:
+    get:
+      operationId: getPaymentRequest
+      tags: [payment-requests]
+      summary: Get payment request by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Payment request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRequest"
+    put:
+      operationId: updatePaymentRequest
+      tags: [payment-requests]
+      summary: Update payment request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePaymentRequestBody"
+      responses:
+        "200":
+          description: Updated payment request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentRequest"
+
+  # ─── Forecasts ────────────────────────────────────────────────────────────────
+  /forecasts:
+    get:
+      operationId: listForecasts
+      tags: [forecasts]
+      summary: List forecasts
+      parameters:
+        - name: capexId
+          in: query
+          schema:
+            type: integer
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: quarter
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Forecasts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Forecast"
+    post:
+      operationId: createForecast
+      tags: [forecasts]
+      summary: Submit a forecast
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateForecastBody"
+      responses:
+        "201":
+          description: Created forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forecast"
+
+  /forecasts/{id}:
+    get:
+      operationId: getForecast
+      tags: [forecasts]
+      summary: Get forecast by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forecast"
+    put:
+      operationId: updateForecast
+      tags: [forecasts]
+      summary: Update a forecast
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateForecastBody"
+      responses:
+        "200":
+          description: Updated forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forecast"
+
+  /forecasts/quarterly-report:
+    get:
+      operationId: getQuarterlyForecastReport
+      tags: [forecasts]
+      summary: Get quarterly forecast report across all CAPEX items
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: integer
+        - name: quarter
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Quarterly report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuarterlyForecastReport"
+
+  # ─── Attachments ─────────────────────────────────────────────────────────────
+  /attachments:
+    get:
+      operationId: listAttachments
+      tags: [attachments]
+      summary: List attachments
+      parameters:
+        - name: entityType
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: entityId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Attachments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Attachment"
+    post:
+      operationId: createAttachment
+      tags: [attachments]
+      summary: Upload an attachment record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAttachmentBody"
+      responses:
+        "201":
+          description: Created attachment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attachment"
+
+  /attachments/{id}:
+    delete:
+      operationId: deleteAttachment
+      tags: [attachments]
+      summary: Delete an attachment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ─── Dashboard ────────────────────────────────────────────────────────────────
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Overall budget dashboard summary
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/budget-by-project:
+    get:
+      operationId: getBudgetByProject
+      tags: [dashboard]
+      summary: Budget breakdown by project
+      parameters:
+        - name: year
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Budget by project
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectBudgetSummary"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Recent activity feed
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  /dashboard/pending-approvals:
+    get:
+      operationId: getPendingApprovals
+      tags: [dashboard]
+      summary: Items pending approval
+      responses:
+        "200":
+          description: Pending approvals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingApprovals"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +1000,1012 @@ components:
       required:
         - status
 
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+        - success
+
+    # ─── User ────────────────────────────────────────────────────────────────
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [budget_controller, owner, view_only]
+        department:
+          type: string
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - email
+        - role
+        - isActive
+        - createdAt
+
+    CreateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [budget_controller, owner, view_only]
+        department:
+          type: string
+      required:
+        - name
+        - email
+        - role
+
+    UpdateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [budget_controller, owner, view_only]
+        department:
+          type: string
+        isActive:
+          type: boolean
+
+    # ─── Project ─────────────────────────────────────────────────────────────
+    Project:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectCode:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        department:
+          type: string
+        year:
+          type: integer
+        status:
+          type: string
+          enum: [active, on_hold, completed, cancelled]
+        ownerId:
+          type: integer
+        ownerName:
+          type: string
+        totalBudget:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - projectCode
+        - name
+        - year
+        - status
+        - createdAt
+
+    CreateProjectBody:
+      type: object
+      properties:
+        projectCode:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        department:
+          type: string
+        year:
+          type: integer
+        status:
+          type: string
+          enum: [active, on_hold, completed, cancelled]
+        ownerId:
+          type: integer
+      required:
+        - projectCode
+        - name
+        - year
+
+    UpdateProjectBody:
+      type: object
+      properties:
+        projectCode:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        department:
+          type: string
+        year:
+          type: integer
+        status:
+          type: string
+          enum: [active, on_hold, completed, cancelled]
+        ownerId:
+          type: integer
+
+    # ─── CAPEX Item ──────────────────────────────────────────────────────────
+    CapexItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        capexCode:
+          type: string
+        projectId:
+          type: integer
+        projectCode:
+          type: string
+        projectName:
+          type: string
+        parentCapexId:
+          type: integer
+          nullable: true
+        description:
+          type: string
+        category:
+          type: string
+        approvedBudget:
+          type: number
+        year:
+          type: integer
+        status:
+          type: string
+          enum: [active, closed, on_hold]
+        ownerId:
+          type: integer
+        ownerName:
+          type: string
+        committedAmount:
+          type: number
+        paidAmount:
+          type: number
+        remainingBudget:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - capexCode
+        - projectId
+        - description
+        - approvedBudget
+        - year
+        - status
+        - committedAmount
+        - paidAmount
+        - remainingBudget
+        - createdAt
+
+    CreateCapexItemBody:
+      type: object
+      properties:
+        capexCode:
+          type: string
+        projectId:
+          type: integer
+        parentCapexId:
+          type: integer
+          nullable: true
+        description:
+          type: string
+        category:
+          type: string
+        approvedBudget:
+          type: number
+        year:
+          type: integer
+        status:
+          type: string
+          enum: [active, closed, on_hold]
+        ownerId:
+          type: integer
+      required:
+        - capexCode
+        - projectId
+        - description
+        - approvedBudget
+        - year
+
+    UpdateCapexItemBody:
+      type: object
+      properties:
+        capexCode:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        approvedBudget:
+          type: number
+        status:
+          type: string
+          enum: [active, closed, on_hold]
+        ownerId:
+          type: integer
+
+    CapexBudgetSummary:
+      type: object
+      properties:
+        capexId:
+          type: integer
+        capexCode:
+          type: string
+        description:
+          type: string
+        approvedBudget:
+          type: number
+        reallocatedIn:
+          type: number
+        reallocatedOut:
+          type: number
+        effectiveBudget:
+          type: number
+        committedPOs:
+          type: number
+        paidAmount:
+          type: number
+        remainingVsCommitted:
+          type: number
+        remainingVsPaid:
+          type: number
+        utilizationPercent:
+          type: number
+      required:
+        - capexId
+        - capexCode
+        - description
+        - approvedBudget
+        - reallocatedIn
+        - reallocatedOut
+        - effectiveBudget
+        - committedPOs
+        - paidAmount
+        - remainingVsCommitted
+        - remainingVsPaid
+        - utilizationPercent
+
+    # ─── Budget Request ──────────────────────────────────────────────────────
+    BudgetRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        capexId:
+          type: integer
+        capexCode:
+          type: string
+        requestedById:
+          type: integer
+        requestedByName:
+          type: string
+        amount:
+          type: number
+        purpose:
+          type: string
+        vendorName:
+          type: string
+        status:
+          type: string
+          enum: [draft, pending, approved, rejected, cancelled]
+        workflowStep:
+          type: string
+        approvedById:
+          type: integer
+          nullable: true
+        approvedByName:
+          type: string
+          nullable: true
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        purchaseOrderId:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - capexId
+        - requestedById
+        - amount
+        - purpose
+        - status
+        - workflowStep
+        - createdAt
+        - updatedAt
+
+    CreateBudgetRequestBody:
+      type: object
+      properties:
+        capexId:
+          type: integer
+        requestedById:
+          type: integer
+        amount:
+          type: number
+        purpose:
+          type: string
+        vendorName:
+          type: string
+        notes:
+          type: string
+      required:
+        - capexId
+        - requestedById
+        - amount
+        - purpose
+
+    UpdateBudgetRequestBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [draft, pending, approved, rejected, cancelled]
+        workflowStep:
+          type: string
+        approvedById:
+          type: integer
+        rejectionReason:
+          type: string
+        notes:
+          type: string
+        purchaseOrderId:
+          type: integer
+
+    # ─── Reallocation ────────────────────────────────────────────────────────
+    Reallocation:
+      type: object
+      properties:
+        id:
+          type: integer
+        fromCapexId:
+          type: integer
+        fromCapexCode:
+          type: string
+        toCapexId:
+          type: integer
+        toCapexCode:
+          type: string
+        amount:
+          type: number
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        requestedById:
+          type: integer
+        requestedByName:
+          type: string
+        approvedById:
+          type: integer
+          nullable: true
+        approvedByName:
+          type: string
+          nullable: true
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - fromCapexId
+        - toCapexId
+        - amount
+        - reason
+        - status
+        - requestedById
+        - createdAt
+
+    CreateReallocationBody:
+      type: object
+      properties:
+        fromCapexId:
+          type: integer
+        toCapexId:
+          type: integer
+        amount:
+          type: number
+        reason:
+          type: string
+        requestedById:
+          type: integer
+      required:
+        - fromCapexId
+        - toCapexId
+        - amount
+        - reason
+        - requestedById
+
+    UpdateReallocationBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [approved, rejected]
+        approvedById:
+          type: integer
+        rejectionReason:
+          type: string
+
+    # ─── Purchase Order ──────────────────────────────────────────────────────
+    PurchaseOrder:
+      type: object
+      properties:
+        id:
+          type: integer
+        poNumber:
+          type: string
+        capexId:
+          type: integer
+        capexCode:
+          type: string
+        budgetRequestId:
+          type: integer
+          nullable: true
+        vendorName:
+          type: string
+        vendorEmail:
+          type: string
+          nullable: true
+        description:
+          type: string
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [draft, committed, partially_paid, paid, cancelled]
+        poDate:
+          type: string
+          format: date
+        expectedDelivery:
+          type: string
+          format: date
+          nullable: true
+        createdById:
+          type: integer
+        createdByName:
+          type: string
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - poNumber
+        - capexId
+        - vendorName
+        - description
+        - amount
+        - status
+        - poDate
+        - createdById
+        - createdAt
+        - updatedAt
+
+    CreatePurchaseOrderBody:
+      type: object
+      properties:
+        poNumber:
+          type: string
+        capexId:
+          type: integer
+        budgetRequestId:
+          type: integer
+          nullable: true
+        vendorName:
+          type: string
+        vendorEmail:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+        poDate:
+          type: string
+          format: date
+        expectedDelivery:
+          type: string
+          format: date
+        createdById:
+          type: integer
+        notes:
+          type: string
+      required:
+        - poNumber
+        - capexId
+        - vendorName
+        - description
+        - amount
+        - poDate
+        - createdById
+
+    UpdatePurchaseOrderBody:
+      type: object
+      properties:
+        vendorName:
+          type: string
+        vendorEmail:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [draft, committed, partially_paid, paid, cancelled]
+        poDate:
+          type: string
+          format: date
+        expectedDelivery:
+          type: string
+          format: date
+        notes:
+          type: string
+
+    # ─── Payment Request ─────────────────────────────────────────────────────
+    PaymentRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        purchaseOrderId:
+          type: integer
+        poNumber:
+          type: string
+        amount:
+          type: number
+        swiftReference:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, sent, completed, rejected]
+        requestedById:
+          type: integer
+        requestedByName:
+          type: string
+        bankDetails:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        sentAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - purchaseOrderId
+        - amount
+        - status
+        - requestedById
+        - createdAt
+        - updatedAt
+
+    CreatePaymentRequestBody:
+      type: object
+      properties:
+        purchaseOrderId:
+          type: integer
+        amount:
+          type: number
+        requestedById:
+          type: integer
+        bankDetails:
+          type: string
+        notes:
+          type: string
+      required:
+        - purchaseOrderId
+        - amount
+        - requestedById
+
+    UpdatePaymentRequestBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, sent, completed, rejected]
+        swiftReference:
+          type: string
+        bankDetails:
+          type: string
+        notes:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+
+    # ─── Forecast ────────────────────────────────────────────────────────────
+    Forecast:
+      type: object
+      properties:
+        id:
+          type: integer
+        capexId:
+          type: integer
+        capexCode:
+          type: string
+        year:
+          type: integer
+        quarter:
+          type: integer
+        month1:
+          type: number
+        month2:
+          type: number
+        month3:
+          type: number
+        totalForecast:
+          type: number
+        submittedById:
+          type: integer
+        submittedByName:
+          type: string
+        status:
+          type: string
+          enum: [draft, submitted, approved]
+        notes:
+          type: string
+          nullable: true
+        submittedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - capexId
+        - year
+        - quarter
+        - month1
+        - month2
+        - month3
+        - totalForecast
+        - submittedById
+        - status
+        - createdAt
+        - updatedAt
+
+    CreateForecastBody:
+      type: object
+      properties:
+        capexId:
+          type: integer
+        year:
+          type: integer
+        quarter:
+          type: integer
+        month1:
+          type: number
+        month2:
+          type: number
+        month3:
+          type: number
+        submittedById:
+          type: integer
+        notes:
+          type: string
+      required:
+        - capexId
+        - year
+        - quarter
+        - month1
+        - month2
+        - month3
+        - submittedById
+
+    UpdateForecastBody:
+      type: object
+      properties:
+        month1:
+          type: number
+        month2:
+          type: number
+        month3:
+          type: number
+        status:
+          type: string
+          enum: [draft, submitted, approved]
+        notes:
+          type: string
+
+    QuarterlyForecastReport:
+      type: object
+      properties:
+        year:
+          type: integer
+        quarter:
+          type: integer
+        totalForecast:
+          type: number
+        byCapex:
+          type: array
+          items:
+            type: object
+            properties:
+              capexId:
+                type: integer
+              capexCode:
+                type: string
+              description:
+                type: string
+              month1:
+                type: number
+              month2:
+                type: number
+              month3:
+                type: number
+              total:
+                type: number
+            required:
+              - capexId
+              - capexCode
+              - description
+              - month1
+              - month2
+              - month3
+              - total
+      required:
+        - year
+        - quarter
+        - totalForecast
+        - byCapex
+
+    # ─── Attachment ──────────────────────────────────────────────────────────
+    Attachment:
+      type: object
+      properties:
+        id:
+          type: integer
+        entityType:
+          type: string
+        entityId:
+          type: integer
+        filename:
+          type: string
+        originalName:
+          type: string
+        mimeType:
+          type: string
+        fileSize:
+          type: integer
+        uploadedById:
+          type: integer
+        uploadedByName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - entityType
+        - entityId
+        - filename
+        - originalName
+        - uploadedById
+        - createdAt
+
+    CreateAttachmentBody:
+      type: object
+      properties:
+        entityType:
+          type: string
+        entityId:
+          type: integer
+        filename:
+          type: string
+        originalName:
+          type: string
+        mimeType:
+          type: string
+        fileSize:
+          type: integer
+        uploadedById:
+          type: integer
+      required:
+        - entityType
+        - entityId
+        - filename
+        - originalName
+        - uploadedById
+
+    # ─── Dashboard ───────────────────────────────────────────────────────────
+    DashboardSummary:
+      type: object
+      properties:
+        year:
+          type: integer
+        totalApprovedBudget:
+          type: number
+        totalCommitted:
+          type: number
+        totalPaid:
+          type: number
+        totalRemaining:
+          type: number
+        utilizationPercent:
+          type: number
+        activeProjects:
+          type: integer
+        totalCapexLines:
+          type: integer
+        pendingBudgetRequests:
+          type: integer
+        pendingReallocations:
+          type: integer
+        pendingPayments:
+          type: integer
+        recentMonthForecast:
+          type: number
+      required:
+        - year
+        - totalApprovedBudget
+        - totalCommitted
+        - totalPaid
+        - totalRemaining
+        - utilizationPercent
+        - activeProjects
+        - totalCapexLines
+        - pendingBudgetRequests
+        - pendingReallocations
+        - pendingPayments
+        - recentMonthForecast
+
+    ProjectBudgetSummary:
+      type: object
+      properties:
+        projectId:
+          type: integer
+        projectCode:
+          type: string
+        projectName:
+          type: string
+        department:
+          type: string
+        totalBudget:
+          type: number
+        committed:
+          type: number
+        paid:
+          type: number
+        remaining:
+          type: number
+        utilizationPercent:
+          type: number
+        capexCount:
+          type: integer
+      required:
+        - projectId
+        - projectCode
+        - projectName
+        - totalBudget
+        - committed
+        - paid
+        - remaining
+        - utilizationPercent
+        - capexCount
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        description:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: integer
+        userId:
+          type: integer
+        userName:
+          type: string
+        amount:
+          type: number
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - description
+        - entityType
+        - entityId
+        - userId
+        - userName
+        - createdAt
+
+    PendingApprovals:
+      type: object
+      properties:
+        budgetRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetRequest"
+        reallocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reallocation"
+        paymentRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentRequest"
+      required:
+        - budgetRequests
+        - reallocations
+        - paymentRequests

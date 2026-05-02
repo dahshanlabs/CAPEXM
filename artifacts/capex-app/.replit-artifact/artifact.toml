@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "CAPEX & OPEX Management"
+version = "1.0.0"
+id = "artifacts/capex-app"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21191
+
+[services.development]
+run = "pnpm --filter @workspace/capex-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/capex-app", "run", "build" ]
+publicDir = "artifacts/capex-app/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21191"
+BASE_PATH = "/"
