@@ -24,6 +24,13 @@ import ForecastNew from "./pages/forecast-new";
 import ForecastReport from "./pages/forecast-report";
 import Users from "./pages/users";
 import Approvals from "./pages/approvals";
+import Reports from "./pages/reports/index";
+import BudgetSummaryReport from "./pages/reports/budget-summary";
+import POTrackerReport from "./pages/reports/po-tracker";
+import PaymentStatusReport from "./pages/reports/payment-status";
+import ReallocationHistoryReport from "./pages/reports/reallocation-history";
+import ForecastSummaryReport from "./pages/reports/forecast-summary";
+import ApprovalLogReport from "./pages/reports/approval-log";
 import NotFound from "./pages/not-found";
 
 const queryClient = new QueryClient({
@@ -68,6 +75,14 @@ function Router() {
 
         <Route path="/approvals" component={Approvals} />
         <Route path="/users" component={Users} />
+
+        <Route path="/reports/budget-summary" component={BudgetSummaryReport} />
+        <Route path="/reports/po-tracker" component={POTrackerReport} />
+        <Route path="/reports/payment-status" component={PaymentStatusReport} />
+        <Route path="/reports/reallocation-history" component={ReallocationHistoryReport} />
+        <Route path="/reports/forecast-summary" component={ForecastSummaryReport} />
+        <Route path="/reports/approval-log" component={ApprovalLogReport} />
+        <Route path="/reports" component={Reports} />
 
         <Route component={NotFound} />
       </Switch>

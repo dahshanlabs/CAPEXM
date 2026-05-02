@@ -11,18 +11,21 @@ import {
   Users,
   Bell,
   ChevronRight,
+  FileBarChart2,
+  ReceiptText,
 } from "lucide-react";
 
 const nav = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/capex", label: "CAPEX Items", icon: ListChecks },
-  { href: "/budget-requests", label: "Budget Requests", icon: ShoppingCart },
+  { href: "/budget-requests", label: "Budget Requests", icon: ReceiptText },
   { href: "/reallocations", label: "Reallocations", icon: ArrowLeftRight },
   { href: "/purchase-orders", label: "Purchase Orders", icon: ShoppingCart },
   { href: "/payment-requests", label: "Payments", icon: CreditCard },
   { href: "/forecasts", label: "Forecasts", icon: TrendingUp },
   { href: "/approvals", label: "Approvals", icon: Bell },
+  { href: "/reports", label: "Reports", icon: FileBarChart2 },
   { href: "/users", label: "Users", icon: Users },
 ];
 
