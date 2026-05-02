@@ -5,7 +5,9 @@ import { purchaseOrdersTable } from "./purchaseOrders";
 
 export const poAssetsTable = pgTable("po_assets", {
   id: serial("id").primaryKey(),
-  poId: integer("po_id").notNull().references(() => purchaseOrdersTable.id, { onDelete: "cascade" }),
+  capexId: integer("capex_id").notNull(),
+  poId: integer("po_id").references(() => purchaseOrdersTable.id, { onDelete: "set null" }),
+  budgetRequestId: integer("budget_request_id"),
   assetNumber: text("asset_number").notNull().unique(),
   description: text("description").notNull(),
   serialNumber: text("serial_number"),

@@ -18,7 +18,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { formatCurrency, formatDate } from "@/lib/format";
 import {
   ArrowLeft, Plus, Package, Paperclip, ChevronRight, Upload, Trash2,
-  FileText, Download, Tag, MapPin, Hash, DollarSign, CheckCircle2, Clock, AlertCircle,
+  FileText, Download, Tag, MapPin, Hash, DollarSign, CheckCircle2,
+  LayoutGrid,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -38,7 +39,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface PoAsset {
-  id: number; poId: number; assetNumber: string; description: string;
+  id: number; capexId: number; poId: number | null;
+  assetNumber: string; description: string;
   serialNumber: string | null; assetTag: string | null; location: string | null;
   unitCost: number | null; condition: string; receivedAt: string | null; notes: string | null;
   createdAt: string;
@@ -72,46 +74,43 @@ const assetSchema = z.object({
 });
 type AssetFormValues = z.infer<typeof assetSchema>;
 
-// ── Workflow Step Component ───────────────────────────────────────────────────
+// ── Workflow Step ─────────────────────────────────────────────────────────────
 
 function WorkflowStep({
-  label, value, status, icon: Icon, href,
+  label, value, sub, status, icon: Icon, href,
 }: {
-  label: string; value: string | null; status: "done" | "active" | "pending";
+  label: string; value: string | null; sub?: string | null;
+  status: "done" | "active" | "pending";
   icon: React.ComponentType<{ className?: string }>; href?: string;
 }) {
   const content = (
     <div className={cn(
-      "flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors",
+      "flex items-center gap-2.5 px-3 py-2.5 rounded-lg border transition-colors flex-1 min-w-0",
       status === "done" && "border-emerald-500/30 bg-emerald-500/5",
       status === "active" && "border-primary/40 bg-primary/5",
       status === "pending" && "border-border bg-muted/20",
-      href && "hover:border-primary/40 cursor-pointer"
+      href && value && "hover:border-primary/40 cursor-pointer"
     )}>
       <div className={cn(
-        "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
+        "w-7 h-7 rounded-full flex items-center justify-center shrink-0",
         status === "done" && "bg-emerald-500/15",
         status === "active" && "bg-primary/15",
         status === "pending" && "bg-muted",
       )}>
         {status === "done"
-          ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          : status === "active"
-          ? <Icon className="w-4 h-4 text-primary" />
-          : <Icon className="w-4 h-4 text-muted-foreground" />}
+          ? <span className="text-xs font-bold text-emerald-600">✓</span>
+          : <Icon className={cn("w-3.5 h-3.5", status === "active" ? "text-primary" : "text-muted-foreground")} />}
       </div>
-      <div>
-        <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
-        <p className={cn("text-sm font-semibold font-mono",
+      <div className="min-w-0">
+        <p className="text-[10px] text-muted-foreground uppercase tracking-wide leading-none mb-0.5">{label}</p>
+        <p className={cn("text-xs font-semibold font-mono truncate",
           status === "pending" && "text-muted-foreground",
           status === "done" && "text-emerald-600",
-        )}>
-          {value ?? "—"}
-        </p>
+        )}>{value ?? "—"}</p>
+        {sub && <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{sub}</p>}
       </div>
     </div>
   );
-
   if (href && value) return <Link href={href}>{content}</Link>;
   return content;
 }
@@ -132,36 +131,40 @@ export default function PurchaseOrderDetail() {
   const [assetOpen, setAssetOpen] = useState(false);
   const [newStatus, setNewStatus] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadingFor, setUploadingFor] = useState<number | null>(null);
 
-  // Assets query
+  // capexId from PO object (if returned by API)
+  const capexId: number | undefined = (po as any)?.capexId;
+
+  // Assets – fetch by capexId (all assets on this budget line)
   const { data: assets, refetch: refetchAssets } = useQuery<PoAsset[]>({
-    queryKey: ["po-assets", id],
-    queryFn: () => fetch(`${BASE}/api/po-assets?poId=${id}`).then((r) => r.json()),
-    enabled: !!id,
+    queryKey: ["po-assets", "capex", capexId],
+    queryFn: () => fetch(`${BASE}/api/po-assets?capexId=${capexId}`).then((r) => r.json()),
+    enabled: !!capexId,
   });
 
-  // Attachments query
+  // Attachments
   const { data: attachments, refetch: refetchAttachments } = useQuery<Attachment[]>({
     queryKey: ["attachments", "purchase_order", id],
     queryFn: () => fetch(`${BASE}/api/attachments?entityType=purchase_order&entityId=${id}`).then((r) => r.json()),
     enabled: !!id,
   });
 
-  // Add asset mutation
+  // Add asset – linked to CAPEX line AND this PO
   const addAsset = useMutation({
-    mutationFn: (data: AssetFormValues & { poId: number }) =>
-      fetch(`${BASE}/api/po-assets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }).then((r) => r.json()),
+    mutationFn: (data: AssetFormValues & { capexId: number; poId: number }) =>
+      fetch(`${BASE}/api/po-assets`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }).then((r) => r.json()),
     onSuccess: () => { refetchAssets(); toast({ title: "Asset added" }); setAssetOpen(false); assetForm.reset(); },
   });
 
-  // Delete asset mutation
   const deleteAsset = useMutation({
     mutationFn: (assetId: number) => fetch(`${BASE}/api/po-assets/${assetId}`, { method: "DELETE" }),
     onSuccess: () => { refetchAssets(); toast({ title: "Asset removed" }); },
   });
 
-  // Delete attachment
   const deleteAttachment = useMutation({
     mutationFn: (attId: number) => fetch(`${BASE}/api/attachments/${attId}`, { method: "DELETE" }),
     onSuccess: () => { refetchAttachments(); toast({ title: "Attachment removed" }); },
@@ -195,7 +198,8 @@ export default function PurchaseOrderDetail() {
   }
 
   async function onSubmitAsset(values: AssetFormValues) {
-    await addAsset.mutateAsync({ ...values, poId: id });
+    if (!capexId) { toast({ title: "No CAPEX line linked", variant: "destructive" }); return; }
+    await addAsset.mutateAsync({ ...values, capexId, poId: id });
   }
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>, uploadedById: number) {
@@ -235,7 +239,8 @@ export default function PurchaseOrderDetail() {
   if (!po) return <div className="p-8 text-muted-foreground">Not found</div>;
 
   const paymentTotal = payments?.reduce((s, p) => s + Number(p.amount), 0) ?? 0;
-  const paymentStatus = payments?.length
+  const assetCount = assets?.length ?? 0;
+  const paymentStatus: "done" | "active" | "pending" = payments?.length
     ? payments.every((p) => p.status === "completed") ? "done" : "active"
     : "pending";
 
@@ -254,39 +259,63 @@ export default function PurchaseOrderDetail() {
 
       <div className="p-8 space-y-6">
 
-        {/* ── Workflow Trail ─────────────────────────────────────── */}
+        {/* ── 5-Step Procurement Workflow ─────────────────────────────── */}
         <Card>
           <CardHeader className="pb-3"><CardTitle className="text-sm">Procurement Workflow</CardTitle></CardHeader>
           <CardContent>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+
+              {/* Step 1: CAPEX Code */}
               <WorkflowStep
-                label="Budget Request (PR#)"
-                value={po.prNumber ?? (po.budgetRequestId ? `BR #${po.budgetRequestId}` : null)}
+                label="CAPEX Code"
+                value={po.capexCode ?? null}
+                status={po.capexCode ? "done" : "pending"}
+                icon={LayoutGrid}
+                href={capexId ? `/capex/${capexId}` : undefined}
+              />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 2: Asset Numbers */}
+              <WorkflowStep
+                label="Asset Numbers"
+                value={assetCount > 0 ? `${assetCount} asset${assetCount !== 1 ? "s" : ""}` : null}
+                sub={assetCount > 0 ? "on CAPEX line" : "register on CAPEX line"}
+                status={assetCount > 0 ? "done" : "pending"}
+                icon={Package}
+                href={capexId ? `/capex/${capexId}` : undefined}
+              />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 3: PR# (Budget Request) */}
+              <WorkflowStep
+                label="Purchase Req (PR#)"
+                value={po.prNumber ?? null}
+                sub={po.budgetRequestId ? "linked" : "no PR linked"}
                 status={po.budgetRequestId ? "done" : "pending"}
                 icon={Hash}
                 href={po.budgetRequestId ? `/budget-requests/${po.budgetRequestId}` : undefined}
               />
-              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 4: PO# (current) */}
               <WorkflowStep
                 label="Purchase Order (PO#)"
                 value={po.poNumber}
+                sub={po.status}
                 status="active"
                 icon={FileText}
               />
-              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 5: Payment */}
               <WorkflowStep
-                label={`Payments (${payments?.length ?? 0})`}
+                label="Payment"
                 value={payments?.length ? formatCurrency(paymentTotal) : null}
+                sub={payments?.length ? `${payments.length} request${payments.length !== 1 ? "s" : ""}` : null}
                 status={paymentStatus}
                 icon={DollarSign}
               />
             </div>
-            {!po.budgetRequestId && (
-              <p className="text-xs text-amber-500 mt-3 flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5" />
-                No Budget Request linked. Edit this PO to link a PR number.
-              </p>
-            )}
           </CardContent>
         </Card>
 
@@ -315,7 +344,7 @@ export default function PurchaseOrderDetail() {
           <TabsList>
             <TabsTrigger value="details">Details</TabsTrigger>
             <TabsTrigger value="assets">
-              Assets <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{assets?.length ?? 0}</span>
+              Assets <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{assetCount}</span>
             </TabsTrigger>
             <TabsTrigger value="payments">
               Payments <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{payments?.length ?? 0}</span>
@@ -362,8 +391,16 @@ export default function PurchaseOrderDetail() {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Asset Register ({assets?.length ?? 0})</CardTitle>
-                  <Button size="sm" variant="outline" onClick={() => setAssetOpen(true)} className="gap-1.5 h-7 text-xs">
+                  <div>
+                    <CardTitle className="text-sm">Asset Register — {po.capexCode ?? "CAPEX Line"}</CardTitle>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Assets are registered on the CAPEX budget line. Assets added here are linked to this PO.
+                      {capexId && (
+                        <Link href={`/capex/${capexId}`}> <span className="text-primary underline">Manage all CAPEX assets →</span></Link>
+                      )}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => setAssetOpen(true)} className="gap-1.5 h-7 text-xs shrink-0">
                     <Plus className="w-3.5 h-3.5" /> Add Asset
                   </Button>
                 </div>
@@ -372,7 +409,11 @@ export default function PurchaseOrderDetail() {
                 {!assets || assets.length === 0 ? (
                   <div className="text-center py-12 text-sm text-muted-foreground">
                     <Package className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                    No assets registered yet. Add assets received against this PO.
+                    <p>No assets on this CAPEX line yet.</p>
+                    <p className="text-xs mt-1">
+                      Asset numbers are assigned to a CAPEX line <em>before</em> the PR is raised.{" "}
+                      {capexId && <Link href={`/capex/${capexId}`}><span className="text-primary underline">Register assets on the CAPEX line →</span></Link>}
+                    </p>
                   </div>
                 ) : (
                   <div className="divide-y divide-border">
@@ -391,6 +432,11 @@ export default function PurchaseOrderDetail() {
                                 a.condition === "good" ? "bg-blue-500/10 text-blue-600" :
                                 "bg-amber-500/10 text-amber-600"
                               )}>{a.condition}</span>
+                              {a.poId ? (
+                                <span className="text-xs text-primary/70 flex items-center gap-0.5"><FileText className="w-3 h-3" />PO linked</span>
+                              ) : (
+                                <span className="text-xs text-amber-500">No PO yet</span>
+                              )}
                               {a.receivedAt && <span className="text-xs text-emerald-500 flex items-center gap-0.5"><CheckCircle2 className="w-3 h-3" />Received</span>}
                             </div>
                             <p className="text-sm mt-0.5">{a.description}</p>
@@ -402,8 +448,7 @@ export default function PurchaseOrderDetail() {
                           </div>
                         </div>
                         <Button
-                          size="icon"
-                          variant="ghost"
+                          size="icon" variant="ghost"
                           className="w-7 h-7 opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive shrink-0"
                           onClick={() => deleteAsset.mutate(a.id)}
                         >
@@ -472,17 +517,10 @@ export default function PurchaseOrderDetail() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm">Attached Documents ({attachments?.length ?? 0})</CardTitle>
-                  <Button
-                    size="sm" variant="outline"
-                    className="gap-1.5 h-7 text-xs"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
+                  <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs" onClick={() => fileInputRef.current?.click()}>
                     <Upload className="w-3.5 h-3.5" /> Upload File
                   </Button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    className="hidden"
+                  <input ref={fileInputRef} type="file" className="hidden"
                     accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx"
                     onChange={(e) => handleFileUpload(e, users?.[0]?.id ?? 1)}
                   />
@@ -490,10 +528,8 @@ export default function PurchaseOrderDetail() {
               </CardHeader>
               <CardContent>
                 {!attachments || attachments.length === 0 ? (
-                  <div
-                    className="border-2 border-dashed border-border rounded-lg py-12 text-center cursor-pointer hover:border-primary/40 transition-colors"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
+                  <div className="border-2 border-dashed border-border rounded-lg py-12 text-center cursor-pointer hover:border-primary/40 transition-colors"
+                    onClick={() => fileInputRef.current?.click()}>
                     <Paperclip className="w-8 h-8 mx-auto mb-2 text-muted-foreground opacity-40" />
                     <p className="text-sm text-muted-foreground">Click to upload PO copy, delivery notes, or payment receipts</p>
                     <p className="text-xs text-muted-foreground/60 mt-1">PDF, JPG, PNG, Excel, Word · Max 20MB</p>
@@ -512,25 +548,18 @@ export default function PurchaseOrderDetail() {
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
                           {att.hasFile && (
                             <a href={`${BASE}/api/attachments/${att.id}/file`} download={att.originalName}>
-                              <Button size="icon" variant="ghost" className="w-7 h-7">
-                                <Download className="w-3.5 h-3.5" />
-                              </Button>
+                              <Button size="icon" variant="ghost" className="w-7 h-7"><Download className="w-3.5 h-3.5" /></Button>
                             </a>
                           )}
-                          <Button
-                            size="icon" variant="ghost"
-                            className="w-7 h-7 text-destructive hover:text-destructive"
-                            onClick={() => deleteAttachment.mutate(att.id)}
-                          >
+                          <Button size="icon" variant="ghost" className="w-7 h-7 text-destructive hover:text-destructive"
+                            onClick={() => deleteAttachment.mutate(att.id)}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </div>
                       </div>
                     ))}
-                    <div
-                      className="border border-dashed border-border rounded-lg py-3 text-center cursor-pointer hover:border-primary/40 transition-colors"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
+                    <div className="border border-dashed border-border rounded-lg py-3 text-center cursor-pointer hover:border-primary/40 transition-colors"
+                      onClick={() => fileInputRef.current?.click()}>
                       <p className="text-xs text-muted-foreground">+ Upload another file</p>
                     </div>
                   </div>
@@ -590,7 +619,12 @@ export default function PurchaseOrderDetail() {
       {/* Add Asset Dialog */}
       <Dialog open={assetOpen} onOpenChange={setAssetOpen}>
         <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>Add Asset to {po.poNumber}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Register Asset — {po.capexCode}</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground -mt-1">
+            This asset will be registered on the CAPEX line and linked to {po.poNumber}.
+          </p>
           <Form {...assetForm}>
             <form onSubmit={assetForm.handleSubmit(onSubmitAsset)} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
@@ -665,7 +699,7 @@ export default function PurchaseOrderDetail() {
               )} />
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setAssetOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={addAsset.isPending}>Add Asset</Button>
+                <Button type="submit" disabled={addAsset.isPending}>Register Asset</Button>
               </DialogFooter>
             </form>
           </Form>

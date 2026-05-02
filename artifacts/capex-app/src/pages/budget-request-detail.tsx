@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { formatCurrency, formatDate } from "@/lib/format";
-import { ArrowLeft, CheckCircle, XCircle, ChevronRight, Hash, FileText, DollarSign, Upload, Download, Trash2, Paperclip } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, ChevronRight, Hash, FileText, DollarSign, Upload, Download, Trash2, Paperclip, Package, LayoutGrid } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,6 +25,12 @@ interface Attachment {
   uploadedById: number; uploadedByName: string | null; hasFile: boolean; createdAt: string;
 }
 
+interface PoAsset {
+  id: number; capexId: number; poId: number | null; assetNumber: string;
+  description: string; serialNumber: string | null; condition: string;
+  receivedAt: string | null;
+}
+
 function fileIcon(mime: string | null) {
   if (!mime) return <FileText className="w-4 h-4 text-muted-foreground" />;
   if (mime === "application/pdf") return <FileText className="w-4 h-4 text-red-500" />;
@@ -39,26 +45,45 @@ function formatBytes(bytes: number | null) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+// ── 5-Step Workflow Step ──────────────────────────────────────────────────────
+
 function WorkflowStep({
-  label, value, status, done,
-}: { label: string; value: string | null; status?: string; done: boolean }) {
-  return (
+  label, value, sub, status, icon: Icon, href,
+}: {
+  label: string; value: string | null; sub?: string | null;
+  status: "done" | "active" | "pending";
+  icon: React.ComponentType<{ className?: string }>; href?: string;
+}) {
+  const inner = (
     <div className={cn(
-      "flex items-center gap-3 px-4 py-3 rounded-lg border flex-1",
-      done ? "border-emerald-500/30 bg-emerald-500/5" : "border-border bg-muted/20",
+      "flex items-center gap-2.5 px-3 py-2.5 rounded-lg border transition-colors flex-1 min-w-0",
+      status === "done" && "border-emerald-500/30 bg-emerald-500/5",
+      status === "active" && "border-primary/40 bg-primary/5",
+      status === "pending" && "border-border bg-muted/20",
+      href && value && "hover:border-primary/40 cursor-pointer"
     )}>
-      <div className={cn("w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0",
-        done ? "bg-emerald-500/15 text-emerald-600" : "bg-muted text-muted-foreground"
+      <div className={cn(
+        "w-7 h-7 rounded-full flex items-center justify-center shrink-0",
+        status === "done" && "bg-emerald-500/15",
+        status === "active" && "bg-primary/15",
+        status === "pending" && "bg-muted",
       )}>
-        {done ? "✓" : "○"}
+        {status === "done"
+          ? <span className="text-xs font-bold text-emerald-600">✓</span>
+          : <Icon className={cn("w-3.5 h-3.5", status === "active" ? "text-primary" : "text-muted-foreground")} />}
       </div>
-      <div>
-        <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
-        <p className={cn("text-sm font-semibold font-mono", !done && "text-muted-foreground")}>{value ?? "—"}</p>
-        {status && <p className="text-xs text-muted-foreground mt-0.5">{status}</p>}
+      <div className="min-w-0">
+        <p className="text-[10px] text-muted-foreground uppercase tracking-wide leading-none mb-0.5">{label}</p>
+        <p className={cn("text-xs font-semibold font-mono truncate",
+          status === "pending" && "text-muted-foreground",
+          status === "done" && "text-emerald-600",
+        )}>{value ?? "—"}</p>
+        {sub && <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{sub}</p>}
       </div>
     </div>
   );
+  if (href && value) return <Link href={href}>{inner}</Link>;
+  return inner;
 }
 
 export default function BudgetRequestDetail() {
@@ -79,6 +104,14 @@ export default function BudgetRequestDetail() {
     request?.purchaseOrderId ?? 0,
     { query: { enabled: !!request?.purchaseOrderId } }
   );
+
+  // Assets for this CAPEX line
+  const capexId = (request as any)?.capexId;
+  const { data: capexAssets } = useQuery<PoAsset[]>({
+    queryKey: ["po-assets", "capex", capexId],
+    queryFn: () => fetch(`${BASE}/api/po-assets?capexId=${capexId}`).then((r) => r.json()),
+    enabled: !!capexId,
+  });
 
   // Attachments
   const { data: attachments, refetch: refetchAttachments } = useQuery<Attachment[]>({
@@ -132,6 +165,7 @@ export default function BudgetRequestDetail() {
   if (!request) return <div className="p-8 text-muted-foreground">Not found</div>;
 
   const canAction = request.status === "pending";
+  const assetCount = capexAssets?.length ?? 0;
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -144,50 +178,63 @@ export default function BudgetRequestDetail() {
       />
       <div className="p-8 space-y-6">
 
-        {/* PR Number badge */}
-        {request.prNumber && (
-          <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-lg">
-            <Hash className="w-4 h-4 text-primary" />
-            <span className="text-sm font-medium">Purchase Requisition Number:</span>
-            <span className="font-mono text-sm font-bold text-primary">{request.prNumber}</span>
-            <span className="text-xs text-muted-foreground ml-auto">Use this number to reference this request in POs and communications</span>
-          </div>
-        )}
-
-        {/* Workflow Trail */}
+        {/* ── 5-Step Procurement Workflow ───────────────────────── */}
         <Card>
           <CardHeader className="pb-3"><CardTitle className="text-sm">Procurement Workflow</CardTitle></CardHeader>
           <CardContent>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+
+              {/* Step 1: CAPEX Code */}
               <WorkflowStep
-                label="Budget Request (PR#)"
-                value={request.prNumber ?? `BR #${request.id}`}
-                status={`${request.status} · ${request.workflowStep}`}
-                done={request.status === "approved"}
+                label="CAPEX Code"
+                value={request.capexCode ?? null}
+                status={request.capexCode ? "done" : "pending"}
+                icon={LayoutGrid}
+                href={capexId ? `/capex/${capexId}` : undefined}
               />
-              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 2: Asset Numbers */}
+              <WorkflowStep
+                label="Asset Numbers"
+                value={assetCount > 0 ? `${assetCount} asset${assetCount !== 1 ? "s" : ""}` : null}
+                sub={assetCount > 0 ? "registered on CAPEX line" : null}
+                status={assetCount > 0 ? "done" : "pending"}
+                icon={Package}
+                href={capexId ? `/capex/${capexId}` : undefined}
+              />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 3: PR# (current) */}
+              <WorkflowStep
+                label="Purchase Req (PR#)"
+                value={request.prNumber ?? `BR #${request.id}`}
+                sub={`${request.status} · ${request.workflowStep}`}
+                status="active"
+                icon={Hash}
+              />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 4: PO# */}
               <WorkflowStep
                 label="Purchase Order (PO#)"
                 value={linkedPO?.poNumber ?? null}
-                status={linkedPO ? linkedPO.status : undefined}
-                done={!!linkedPO}
+                sub={linkedPO ? linkedPO.status : null}
+                status={linkedPO ? "done" : "pending"}
+                icon={FileText}
+                href={linkedPO ? `/purchase-orders/${linkedPO.id}` : undefined}
               />
-              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+
+              {/* Step 5: Payment */}
               <WorkflowStep
                 label="Payment"
-                value={linkedPO ? formatCurrency(linkedPO.amount) : null}
-                done={linkedPO?.status === "paid"}
+                value={linkedPO?.status === "paid" ? formatCurrency(linkedPO.amount) : null}
+                sub={linkedPO?.status === "paid" ? "completed" : null}
+                status={linkedPO?.status === "paid" ? "done" : "pending"}
+                icon={DollarSign}
               />
             </div>
-            {linkedPO && (
-              <div className="mt-3">
-                <Link href={`/purchase-orders/${linkedPO.id}`}>
-                  <Button variant="outline" size="sm" className="gap-1.5 h-7 text-xs">
-                    <FileText className="w-3 h-3" /> View PO {linkedPO.poNumber}
-                  </Button>
-                </Link>
-              </div>
-            )}
           </CardContent>
         </Card>
 
@@ -221,7 +268,12 @@ export default function BudgetRequestDetail() {
             <Card>
               <CardHeader><CardTitle className="text-sm">Request Details</CardTitle></CardHeader>
               <CardContent className="grid grid-cols-2 gap-4 text-sm">
-                {request.prNumber && <div><p className="text-xs text-muted-foreground mb-1">PR Number</p><p className="font-mono font-semibold text-primary">{request.prNumber}</p></div>}
+                {request.prNumber && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">PR Number</p>
+                    <p className="font-mono font-semibold text-primary">{request.prNumber}</p>
+                  </div>
+                )}
                 <div><p className="text-xs text-muted-foreground mb-1">CAPEX Code</p><p className="font-mono">{request.capexCode ?? "-"}</p></div>
                 <div><p className="text-xs text-muted-foreground mb-1">Requested By</p><p>{request.requestedByName ?? "-"}</p></div>
                 <div><p className="text-xs text-muted-foreground mb-1">Vendor</p><p>{request.vendorName ?? "-"}</p></div>
@@ -281,9 +333,7 @@ export default function BudgetRequestDetail() {
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
                           {att.hasFile && (
                             <a href={`${BASE}/api/attachments/${att.id}/file`} download={att.originalName}>
-                              <Button size="icon" variant="ghost" className="w-7 h-7">
-                                <Download className="w-3.5 h-3.5" />
-                              </Button>
+                              <Button size="icon" variant="ghost" className="w-7 h-7"><Download className="w-3.5 h-3.5" /></Button>
                             </a>
                           )}
                           <Button size="icon" variant="ghost" className="w-7 h-7 text-destructive hover:text-destructive"
