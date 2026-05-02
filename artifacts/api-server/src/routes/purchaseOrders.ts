@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { purchaseOrdersTable, capexItemsTable, usersTable, activityLogTable } from "@workspace/db";
+import { purchaseOrdersTable, capexItemsTable, usersTable, activityLogTable, budgetRequestsTable } from "@workspace/db";
 import { eq, and, sql } from "drizzle-orm";
 import {
   CreatePurchaseOrderBody,
@@ -15,6 +15,9 @@ const router = Router();
 async function enrichPO(po: typeof purchaseOrdersTable.$inferSelect) {
   const [capex] = await db.select().from(capexItemsTable).where(eq(capexItemsTable.id, po.capexId));
   const [createdBy] = await db.select().from(usersTable).where(eq(usersTable.id, po.createdById));
+  const budgetRequest = po.budgetRequestId
+    ? (await db.select().from(budgetRequestsTable).where(eq(budgetRequestsTable.id, po.budgetRequestId)))[0]
+    : null;
 
   return {
     id: po.id,
@@ -22,6 +25,7 @@ async function enrichPO(po: typeof purchaseOrdersTable.$inferSelect) {
     capexId: po.capexId,
     capexCode: capex?.capexCode ?? null,
     budgetRequestId: po.budgetRequestId,
+    prNumber: budgetRequest?.prNumber ?? null,
     vendorName: po.vendorName,
     vendorEmail: po.vendorEmail,
     description: po.description,

@@ -12,6 +12,7 @@ export const attachmentsTable = pgTable("attachments", {
   mimeType: text("mime_type"),
   fileSize: integer("file_size"),
   uploadedById: integer("uploaded_by_id").notNull().references(() => usersTable.id),
+  filePath: text("file_path"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

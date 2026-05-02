@@ -7,4 +7,5 @@ export * from "./purchaseOrders";
 export * from "./paymentRequests";
 export * from "./forecasts";
 export * from "./attachments";
+export * from "./poAssets";
 export * from "./activityLog";

@@ -9,6 +9,7 @@ import purchaseOrdersRouter from "./purchaseOrders";
 import paymentRequestsRouter from "./paymentRequests";
 import forecastsRouter from "./forecasts";
 import attachmentsRouter from "./attachments";
+import poAssetsRouter from "./poAssets";
 import dashboardRouter from "./dashboard";
 
 const router: IRouter = Router();
@@ -23,6 +24,7 @@ router.use(purchaseOrdersRouter);
 router.use(paymentRequestsRouter);
 router.use(forecastsRouter);
 router.use(attachmentsRouter);
+router.use(poAssetsRouter);
 router.use(dashboardRouter);
 
 export default router;

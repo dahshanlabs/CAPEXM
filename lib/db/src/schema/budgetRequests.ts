@@ -22,6 +22,7 @@ export const budgetRequestsTable = pgTable("budget_requests", {
   rejectionReason: text("rejection_reason"),
   notes: text("notes"),
   purchaseOrderId: integer("purchase_order_id"),
+  prNumber: text("pr_number").unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

@@ -21,6 +21,7 @@ async function enrichBudgetRequest(br: typeof budgetRequestsTable.$inferSelect) 
 
   return {
     id: br.id,
+    prNumber: br.prNumber,
     capexId: br.capexId,
     capexCode: capex?.capexCode ?? null,
     requestedById: br.requestedById,
@@ -74,6 +75,11 @@ router.post("/budget-requests", async (req, res) => {
       status: "pending",
       workflowStep: "submitted",
     }).returning();
+
+    // Auto-generate PR number after insert (uses the real id)
+    const year = new Date().getFullYear();
+    const prNumber = `PR-${year}-${String(br.id).padStart(4, "0")}`;
+    await db.update(budgetRequestsTable).set({ prNumber }).where(eq(budgetRequestsTable.id, br.id));
 
     await db.insert(activityLogTable).values({
       type: "budget_request_created",
