@@ -924,12 +924,18 @@ function NewRequestDialog({
                     </Select>
                   </td>
                   <td className="px-2 py-1.5">
-                    <Input
-                      className="h-8 text-xs"
-                      placeholder="M&E, Civil..."
-                      value={row.classType}
-                      onChange={(e) => updateDraftRow(i, "classType", e.target.value)}
-                    />
+                    <Select value={row.classType} onValueChange={(v) => updateDraftRow(i, "classType", v)}>
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Select class..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Buildings">Buildings</SelectItem>
+                        <SelectItem value="Fixtures & Furniture">Fixtures &amp; Furniture</SelectItem>
+                        <SelectItem value="Lab Equipment">Lab Equipment</SelectItem>
+                        <SelectItem value="Machinery & Equipment">Machinery &amp; Equipment</SelectItem>
+                        <SelectItem value="Tools">Tools</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </td>
                   <td className="px-2 py-1.5">
                     {draftRows.length > 1 && (

@@ -12,6 +12,7 @@ import attachmentsRouter from "./attachments";
 import poAssetsRouter from "./poAssets";
 import dashboardRouter from "./dashboard";
 import assetRequestsRouter from "./assetRequests";
+import importBudgetRouter from "./importBudget";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(attachmentsRouter);
 router.use(poAssetsRouter);
 router.use(dashboardRouter);
 router.use(assetRequestsRouter);
+router.use(importBudgetRouter);
 
 export default router;

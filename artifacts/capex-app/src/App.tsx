@@ -32,6 +32,7 @@ import PaymentStatusReport from "./pages/reports/payment-status";
 import ReallocationHistoryReport from "./pages/reports/reallocation-history";
 import ForecastSummaryReport from "./pages/reports/forecast-summary";
 import ApprovalLogReport from "./pages/reports/approval-log";
+import ImportBudget from "./pages/import";
 import NotFound from "./pages/not-found";
 
 const queryClient = new QueryClient({
@@ -73,6 +74,7 @@ function Router() {
 
         <Route path="/approvals" component={Approvals} />
         <Route path="/users" component={Users} />
+        <Route path="/import" component={ImportBudget} />
 
         <Route path="/reports/budget-summary" component={BudgetSummaryReport} />
         <Route path="/reports/po-tracker" component={POTrackerReport} />

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import {
   LayoutDashboard, FolderKanban, ListChecks, ArrowLeftRight,
   ShoppingCart, CreditCard, TrendingUp, Users, Bell,
-  ChevronRight, FileBarChart2, ReceiptText, ChevronDown,
+  ChevronRight, FileBarChart2, ReceiptText, ChevronDown, FileUp,
 } from "lucide-react";
 import { useActiveUser } from "@/context/user-context";
 import { useListUsers } from "@workspace/api-client-react";
@@ -20,6 +20,7 @@ const FULL_NAV = [
   { href: "/forecasts", label: "Forecasts", icon: TrendingUp },
   { href: "/approvals", label: "Approvals", icon: Bell },
   { href: "/reports", label: "Reports", icon: FileBarChart2 },
+  { href: "/import", label: "Import Budget", icon: FileUp },
   { href: "/users", label: "Users", icon: Users },
 ];
 
