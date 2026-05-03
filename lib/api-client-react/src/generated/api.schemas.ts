@@ -151,6 +151,8 @@ export interface CapexItem {
   status: CapexItemStatus;
   ownerId?: number;
   ownerName?: string;
+  costCenterCode?: string | null;
+  grDate?: string | null;
   committedAmount: number;
   paidAmount: number;
   remainingBudget: number;
@@ -176,6 +178,8 @@ export interface CreateCapexItemBody {
   year: number;
   status?: CreateCapexItemBodyStatus;
   ownerId?: number;
+  costCenterCode?: string;
+  grDate?: string | null;
 }
 
 export type UpdateCapexItemBodyStatus =
@@ -194,6 +198,7 @@ export interface UpdateCapexItemBody {
   approvedBudget?: number;
   status?: UpdateCapexItemBodyStatus;
   ownerId?: number;
+  grDate?: string | null;
 }
 
 export interface CapexBudgetSummary {
@@ -283,10 +288,13 @@ export const ReallocationStatus = {
 
 export interface Reallocation {
   id: number;
+  reallocationNumber?: string | null;
   fromCapexId: number;
   fromCapexCode?: string;
   toCapexId: number;
   toCapexCode?: string;
+  childCapexId?: number | null;
+  childCapexCode?: string | null;
   amount: number;
   reason: string;
   status: ReallocationStatus;
@@ -302,6 +310,7 @@ export interface Reallocation {
 export interface CreateReallocationBody {
   fromCapexId: number;
   toCapexId: number;
+  childCapexId?: number | null;
   amount: number;
   reason: string;
   requestedById: number;

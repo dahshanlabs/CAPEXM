@@ -1,4 +1,5 @@
 import { pgTable, serial, text, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { capexItemsTable } from "./capexItems";
@@ -8,8 +9,10 @@ export const reallocationStatusEnum = pgEnum("reallocation_status", ["pending", 
 
 export const reallocationsTable = pgTable("reallocations", {
   id: serial("id").primaryKey(),
+  reallocationNumber: text("reallocation_number"),
   fromCapexId: integer("from_capex_id").notNull().references(() => capexItemsTable.id),
   toCapexId: integer("to_capex_id").notNull().references(() => capexItemsTable.id),
+  childCapexId: integer("child_capex_id").references(() => capexItemsTable.id),
   amount: numeric("amount", { precision: 18, scale: 2 }).notNull(),
   reason: text("reason").notNull(),
   status: reallocationStatusEnum("status").notNull().default("pending"),

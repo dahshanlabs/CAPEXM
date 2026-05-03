@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, timestamp, date, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { projectsTable } from "./projects";
@@ -21,6 +21,7 @@ export const capexItemsTable = pgTable("capex_items", {
   year: integer("year").notNull(),
   status: capexStatusEnum("status").notNull().default("active"),
   ownerId: integer("owner_id").references(() => usersTable.id),
+  grDate: date("gr_date"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

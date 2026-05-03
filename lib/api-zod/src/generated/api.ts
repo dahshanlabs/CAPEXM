@@ -212,6 +212,8 @@ export const GetProjectCapexItemsResponseItem = zod.object({
   status: zod.enum(["active", "closed", "on_hold"]),
   ownerId: zod.number().optional(),
   ownerName: zod.string().optional(),
+  costCenterCode: zod.string().nullish(),
+  grDate: zod.coerce.date().nullish(),
   committedAmount: zod.number(),
   paidAmount: zod.number(),
   remainingBudget: zod.number(),
@@ -245,6 +247,8 @@ export const ListCapexItemsResponseItem = zod.object({
   status: zod.enum(["active", "closed", "on_hold"]),
   ownerId: zod.number().optional(),
   ownerName: zod.string().optional(),
+  costCenterCode: zod.string().nullish(),
+  grDate: zod.coerce.date().nullish(),
   committedAmount: zod.number(),
   paidAmount: zod.number(),
   remainingBudget: zod.number(),
@@ -265,6 +269,8 @@ export const CreateCapexItemBody = zod.object({
   year: zod.number(),
   status: zod.enum(["active", "closed", "on_hold"]).optional(),
   ownerId: zod.number().optional(),
+  costCenterCode: zod.string().optional(),
+  grDate: zod.coerce.date().nullish(),
 });
 
 /**
@@ -288,6 +294,8 @@ export const GetCapexItemResponse = zod.object({
   status: zod.enum(["active", "closed", "on_hold"]),
   ownerId: zod.number().optional(),
   ownerName: zod.string().optional(),
+  costCenterCode: zod.string().nullish(),
+  grDate: zod.coerce.date().nullish(),
   committedAmount: zod.number(),
   paidAmount: zod.number(),
   remainingBudget: zod.number(),
@@ -308,6 +316,7 @@ export const UpdateCapexItemBody = zod.object({
   approvedBudget: zod.number().optional(),
   status: zod.enum(["active", "closed", "on_hold"]).optional(),
   ownerId: zod.number().optional(),
+  grDate: zod.coerce.date().nullish(),
 });
 
 export const UpdateCapexItemResponse = zod.object({
@@ -324,6 +333,8 @@ export const UpdateCapexItemResponse = zod.object({
   status: zod.enum(["active", "closed", "on_hold"]),
   ownerId: zod.number().optional(),
   ownerName: zod.string().optional(),
+  costCenterCode: zod.string().nullish(),
+  grDate: zod.coerce.date().nullish(),
   committedAmount: zod.number(),
   paidAmount: zod.number(),
   remainingBudget: zod.number(),
@@ -363,6 +374,8 @@ export const GetCapexItemChildrenResponseItem = zod.object({
   status: zod.enum(["active", "closed", "on_hold"]),
   ownerId: zod.number().optional(),
   ownerName: zod.string().optional(),
+  costCenterCode: zod.string().nullish(),
+  grDate: zod.coerce.date().nullish(),
   committedAmount: zod.number(),
   paidAmount: zod.number(),
   remainingBudget: zod.number(),
@@ -516,10 +529,13 @@ export const ListReallocationsQueryParams = zod.object({
 
 export const ListReallocationsResponseItem = zod.object({
   id: zod.number(),
+  reallocationNumber: zod.string().nullish(),
   fromCapexId: zod.number(),
   fromCapexCode: zod.string().optional(),
   toCapexId: zod.number(),
   toCapexCode: zod.string().optional(),
+  childCapexId: zod.number().nullish(),
+  childCapexCode: zod.string().nullish(),
   amount: zod.number(),
   reason: zod.string(),
   status: zod.enum(["pending", "approved", "rejected"]),
@@ -541,6 +557,7 @@ export const ListReallocationsResponse = zod.array(
 export const CreateReallocationBody = zod.object({
   fromCapexId: zod.number(),
   toCapexId: zod.number(),
+  childCapexId: zod.number().nullish(),
   amount: zod.number(),
   reason: zod.string(),
   requestedById: zod.number(),
@@ -555,10 +572,13 @@ export const GetReallocationParams = zod.object({
 
 export const GetReallocationResponse = zod.object({
   id: zod.number(),
+  reallocationNumber: zod.string().nullish(),
   fromCapexId: zod.number(),
   fromCapexCode: zod.string().optional(),
   toCapexId: zod.number(),
   toCapexCode: zod.string().optional(),
+  childCapexId: zod.number().nullish(),
+  childCapexCode: zod.string().nullish(),
   amount: zod.number(),
   reason: zod.string(),
   status: zod.enum(["pending", "approved", "rejected"]),
@@ -586,10 +606,13 @@ export const UpdateReallocationBody = zod.object({
 
 export const UpdateReallocationResponse = zod.object({
   id: zod.number(),
+  reallocationNumber: zod.string().nullish(),
   fromCapexId: zod.number(),
   fromCapexCode: zod.string().optional(),
   toCapexId: zod.number(),
   toCapexCode: zod.string().optional(),
+  childCapexId: zod.number().nullish(),
+  childCapexCode: zod.string().nullish(),
   amount: zod.number(),
   reason: zod.string(),
   status: zod.enum(["pending", "approved", "rejected"]),
@@ -1111,10 +1134,13 @@ export const GetPendingApprovalsResponse = zod.object({
   reallocations: zod.array(
     zod.object({
       id: zod.number(),
+      reallocationNumber: zod.string().nullish(),
       fromCapexId: zod.number(),
       fromCapexCode: zod.string().optional(),
       toCapexId: zod.number(),
       toCapexCode: zod.string().optional(),
+      childCapexId: zod.number().nullish(),
+      childCapexCode: zod.string().nullish(),
       amount: zod.number(),
       reason: zod.string(),
       status: zod.enum(["pending", "approved", "rejected"]),

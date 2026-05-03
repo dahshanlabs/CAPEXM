@@ -48,6 +48,7 @@ export default function Reallocations() {
             <table className="w-full text-sm">
               <thead className="bg-muted/40 border-b border-border">
                 <tr>
+                  <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Ref #</th>
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">From</th>
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">To</th>
                   <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Amount</th>
@@ -61,6 +62,7 @@ export default function Reallocations() {
               <tbody className="divide-y divide-border">
                 {filtered.map((r) => (
                   <tr key={r.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-3 font-mono text-xs text-primary">{r.reallocationNumber ?? `#${r.id}`}</td>
                     <td className="px-4 py-3 font-mono text-xs">{r.fromCapexCode ?? r.fromCapexId}</td>
                     <td className="px-4 py-3 font-mono text-xs">{r.toCapexCode ?? r.toCapexId}</td>
                     <td className="px-4 py-3 text-right font-mono text-xs">{formatCurrency(r.amount)}</td>

@@ -67,6 +67,7 @@ router.get("/capex-items", async (req, res) => {
         status: capexItemsTable.status,
         ownerId: capexItemsTable.ownerId,
         ownerName: usersTable.name,
+        grDate: capexItemsTable.grDate,
         createdAt: capexItemsTable.createdAt,
       })
       .from(capexItemsTable)
@@ -141,6 +142,7 @@ router.get("/capex-items/:id", async (req, res) => {
         status: capexItemsTable.status,
         ownerId: capexItemsTable.ownerId,
         ownerName: usersTable.name,
+        grDate: capexItemsTable.grDate,
         createdAt: capexItemsTable.createdAt,
       })
       .from(capexItemsTable)
@@ -225,6 +227,7 @@ router.get("/capex-items/:id/children", async (req, res) => {
         status: capexItemsTable.status,
         ownerId: capexItemsTable.ownerId,
         ownerName: usersTable.name,
+        grDate: capexItemsTable.grDate,
         createdAt: capexItemsTable.createdAt,
       })
       .from(capexItemsTable)

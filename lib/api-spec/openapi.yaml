@@ -1180,6 +1180,13 @@ components:
           type: integer
         ownerName:
           type: string
+        costCenterCode:
+          type: string
+          nullable: true
+        grDate:
+          type: string
+          format: date
+          nullable: true
         committedAmount:
           type: number
         paidAmount:
@@ -1225,6 +1232,12 @@ components:
           enum: [active, closed, on_hold]
         ownerId:
           type: integer
+        costCenterCode:
+          type: string
+        grDate:
+          type: string
+          format: date
+          nullable: true
       required:
         - capexCode
         - projectId
@@ -1248,6 +1261,10 @@ components:
           enum: [active, closed, on_hold]
         ownerId:
           type: integer
+        grDate:
+          type: string
+          format: date
+          nullable: true
 
     CapexBudgetSummary:
       type: object
@@ -1395,6 +1412,9 @@ components:
       properties:
         id:
           type: integer
+        reallocationNumber:
+          type: string
+          nullable: true
         fromCapexId:
           type: integer
         fromCapexCode:
@@ -1403,6 +1423,12 @@ components:
           type: integer
         toCapexCode:
           type: string
+        childCapexId:
+          type: integer
+          nullable: true
+        childCapexCode:
+          type: string
+          nullable: true
         amount:
           type: number
         reason:
@@ -1447,6 +1473,9 @@ components:
           type: integer
         toCapexId:
           type: integer
+        childCapexId:
+          type: integer
+          nullable: true
         amount:
           type: number
         reason:

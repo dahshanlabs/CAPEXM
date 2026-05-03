@@ -37,12 +37,16 @@ export default function ReallocationDetail() {
   return (
     <div className="flex-1 overflow-y-auto">
       <PageHeader
-        title={`Reallocation #${reallocation.id}`}
+        title={reallocation.reallocationNumber ?? `Reallocation #${reallocation.id}`}
         subtitle={`${reallocation.fromCapexCode ?? reallocation.fromCapexId} → ${reallocation.toCapexCode ?? reallocation.toCapexId}`}
         actions={<Link href="/reallocations"><Button variant="outline" size="sm" className="gap-1.5"><ArrowLeft className="w-3.5 h-3.5" /> Back</Button></Link>}
       />
       <div className="p-8 space-y-6">
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-4 gap-4">
+          <Card><CardContent className="p-4 space-y-1">
+            <p className="text-xs text-muted-foreground uppercase tracking-wide">Ref #</p>
+            <p className="text-sm font-mono font-semibold">{reallocation.reallocationNumber ?? `#${reallocation.id}`}</p>
+          </CardContent></Card>
           <Card><CardContent className="p-4 space-y-1">
             <p className="text-xs text-muted-foreground uppercase tracking-wide">Status</p>
             <StatusBadge status={reallocation.status} />
@@ -62,6 +66,9 @@ export default function ReallocationDetail() {
           <CardContent className="grid grid-cols-2 gap-4 text-sm">
             <div><p className="text-xs text-muted-foreground mb-1">From CAPEX</p><p className="font-mono">{reallocation.fromCapexCode ?? reallocation.fromCapexId}</p></div>
             <div><p className="text-xs text-muted-foreground mb-1">To CAPEX</p><p className="font-mono">{reallocation.toCapexCode ?? reallocation.toCapexId}</p></div>
+            {reallocation.childCapexCode && (
+              <div><p className="text-xs text-muted-foreground mb-1">Child CAPEX</p><p className="font-mono">{reallocation.childCapexCode}</p></div>
+            )}
             <div className="col-span-2"><p className="text-xs text-muted-foreground mb-1">Reason</p><p>{reallocation.reason}</p></div>
             <div><p className="text-xs text-muted-foreground mb-1">Created</p><p>{formatDate(reallocation.createdAt?.toString())}</p></div>
             {reallocation.approvedByName && (

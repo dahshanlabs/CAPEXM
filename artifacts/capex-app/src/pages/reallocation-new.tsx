@@ -20,12 +20,15 @@ const schema = z.object({
   amount: z.number().positive("Enter a valid amount"),
   reason: z.string().min(5, "Provide a reason"),
   requestedById: z.number().int().positive("Select requester"),
+  childCapexId: z.number().int().positive().optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
 export default function ReallocationNew() {
   const { data: capexItems } = useListCapexItems({});
   const { data: users } = useListUsers();
+  const fromCapexId = (id: number | undefined) =>
+    capexItems?.filter((c) => c.parentCapexId === id) ?? [];
   const createReallocation = useCreateReallocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -115,6 +118,23 @@ export default function ReallocationNew() {
                     <FormMessage />
                   </FormItem>
                 )} />
+                {form.watch("fromCapexId") && fromCapexId(form.watch("fromCapexId")).length > 0 && (
+                  <FormField control={form.control} name="childCapexId" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Child CAPEX <span className="text-muted-foreground font-normal">(optional)</span></FormLabel>
+                      <Select onValueChange={(v) => field.onChange(v === "_none" ? undefined : Number(v))} value={field.value ? String(field.value) : "_none"}>
+                        <FormControl><SelectTrigger><SelectValue placeholder="Select child CAPEX..." /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          <SelectItem value="_none">— None —</SelectItem>
+                          {fromCapexId(form.watch("fromCapexId")).map((c) => (
+                            <SelectItem key={c.id} value={String(c.id)}>{c.capexCode} ({c.description})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
                 <div className="flex gap-3">
                   <Button type="submit" disabled={createReallocation.isPending}>
                     {createReallocation.isPending ? "Submitting..." : "Submit Reallocation"}

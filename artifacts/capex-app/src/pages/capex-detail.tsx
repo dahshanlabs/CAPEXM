@@ -2,6 +2,8 @@ import { useRoute, Link } from "wouter";
 import {
   useGetCapexItem, useGetCapexBudgetSummary, useGetCapexItemChildren,
   useListPurchaseOrders, useListBudgetRequests, useListForecasts, useListAttachments, useListUsers,
+  useCreateCapexItem, useUpdateCapexItem,
+  getGetCapexItemChildrenQueryKey,
 } from "@workspace/api-client-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/app-layout";
@@ -25,7 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useActiveUser } from "@/context/user-context";
@@ -60,6 +62,15 @@ interface AssetRequest {
 }
 
 // ── Sub-schemas ────────────────────────────────────────────────────────────────
+
+const childCapexSchema = z.object({
+  capexCode: z.string().min(1, "Required"),
+  description: z.string().min(1, "Required"),
+  approvedBudget: z.number().nonnegative("Must be ≥ 0"),
+  category: z.string().optional(),
+  grDate: z.string().optional(),
+});
+type ChildCapexFormValues = z.infer<typeof childCapexSchema>;
 
 const assetSchema = z.object({
   assetNumber: z.string().min(1, "Required"),
@@ -135,6 +146,30 @@ export default function CapexDetail() {
     queryFn: () => fetch(`${BASE}/api/asset-requests?capexId=${id}`).then((r) => r.json()),
     enabled: !!id,
   });
+
+  // ── Child CAPEX form ──
+  const createChild = useCreateCapexItem();
+  const childForm = useForm<ChildCapexFormValues>({
+    resolver: zodResolver(childCapexSchema),
+    defaultValues: { approvedBudget: 0 },
+  });
+  const [childOpen, setChildOpen] = useState(false);
+
+  async function onSubmitChild(values: ChildCapexFormValues) {
+    await createChild.mutateAsync({
+      data: {
+        ...values,
+        parentCapexId: id,
+        projectId: item?.projectId ?? 0,
+        costCenterCode: item?.costCenterCode ?? undefined,
+        year: item?.year ?? new Date().getFullYear(),
+      },
+    });
+    await queryClient.invalidateQueries({ queryKey: getGetCapexItemChildrenQueryKey(id) });
+    toast({ title: "Sub-line created" });
+    setChildOpen(false);
+    childForm.reset({ approvedBudget: 0 });
+  }
 
   // ── Local state ──
   const [assetOpen, setAssetOpen] = useState(false);
@@ -604,9 +639,17 @@ export default function CapexDetail() {
           {/* ── Sub-lines ── */}
           <TabsContent value="children" className="mt-4">
             <Card>
+              <CardHeader className="flex flex-row items-center justify-between py-3 px-4">
+                <CardTitle className="text-sm">Child CAPEX Lines</CardTitle>
+                {(isFinance || isBudgetController) && (
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setChildOpen(true)}>
+                    <Plus className="w-3.5 h-3.5" /> Add Sub-line
+                  </Button>
+                )}
+              </CardHeader>
               <CardContent className="p-0">
                 {!children || children.length === 0 ? (
-                  <div className="text-center py-8 text-sm text-muted-foreground">No sub-lines</div>
+                  <div className="text-center py-8 text-sm text-muted-foreground">No sub-lines yet</div>
                 ) : (
                   <table className="w-full text-sm">
                     <thead className="bg-muted/40 border-b border-border">
@@ -614,6 +657,10 @@ export default function CapexDetail() {
                         <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Code</th>
                         <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Description</th>
                         <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Budget</th>
+                        <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Spent</th>
+                        <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">GR Date</th>
+                        <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Category</th>
+                        <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</th>
                         <th className="px-4 py-3 w-10" />
                       </tr>
                     </thead>
@@ -621,8 +668,12 @@ export default function CapexDetail() {
                       {children.map((c) => (
                         <tr key={c.id} className="hover:bg-muted/30">
                           <td className="px-4 py-3 font-mono text-xs">{c.capexCode}</td>
-                          <td className="px-4 py-3">{c.description}</td>
+                          <td className="px-4 py-3 max-w-xs truncate">{c.description}</td>
                           <td className="px-4 py-3 text-right font-mono text-xs">{formatCurrency(c.approvedBudget)}</td>
+                          <td className="px-4 py-3 text-right font-mono text-xs">{formatCurrency(c.paidAmount ?? 0)}</td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">{c.grDate ? formatDate(c.grDate) : "—"}</td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground capitalize">{c.category ?? "—"}</td>
+                          <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
                           <td className="px-4 py-3"><Link href={`/capex/${c.id}`}><Button variant="ghost" size="icon" className="w-7 h-7"><ExternalLink className="w-3 h-3" /></Button></Link></td>
                         </tr>
                       ))}
@@ -631,6 +682,72 @@ export default function CapexDetail() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Create child CAPEX dialog */}
+            <Dialog open={childOpen} onOpenChange={setChildOpen}>
+              <DialogContent className="max-w-lg">
+                <DialogHeader><DialogTitle>Add Sub-line CAPEX</DialogTitle></DialogHeader>
+                <Form {...childForm}>
+                  <form onSubmit={childForm.handleSubmit(onSubmitChild)} className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField control={childForm.control} name="capexCode" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>CAPEX Code</FormLabel>
+                          <FormControl><Input placeholder="e.g. CAPEX-2026-042A" {...field} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                      <FormField control={childForm.control} name="approvedBudget" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Budget ($)</FormLabel>
+                          <FormControl><Input type="number" step="0.01" {...field} onChange={(e) => field.onChange(Number(e.target.value))} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                    </div>
+                    <FormField control={childForm.control} name="description" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Description</FormLabel>
+                        <FormControl><Input placeholder="Sub-line description" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField control={childForm.control} name="category" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Category</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value ?? ""}>
+                            <FormControl><SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger></FormControl>
+                            <SelectContent>
+                              <SelectItem value="equipment">Equipment</SelectItem>
+                              <SelectItem value="software">Software</SelectItem>
+                              <SelectItem value="infrastructure">Infrastructure</SelectItem>
+                              <SelectItem value="vehicles">Vehicles</SelectItem>
+                              <SelectItem value="furniture">Furniture</SelectItem>
+                              <SelectItem value="other">Other</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                      <FormField control={childForm.control} name="grDate" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>GR Date</FormLabel>
+                          <FormControl><Input type="date" {...field} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                    </div>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setChildOpen(false)}>Cancel</Button>
+                      <Button type="submit" disabled={createChild.isPending}>
+                        {createChild.isPending ? "Creating..." : "Create Sub-line"}
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </Form>
+              </DialogContent>
+            </Dialog>
           </TabsContent>
 
           {/* ── Attachments ── */}

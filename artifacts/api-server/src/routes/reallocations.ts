@@ -15,6 +15,9 @@ const router = Router();
 async function enrichReallocation(r: typeof reallocationsTable.$inferSelect) {
   const [fromCapex] = await db.select().from(capexItemsTable).where(eq(capexItemsTable.id, r.fromCapexId));
   const [toCapex] = await db.select().from(capexItemsTable).where(eq(capexItemsTable.id, r.toCapexId));
+  const childCapex = r.childCapexId
+    ? (await db.select().from(capexItemsTable).where(eq(capexItemsTable.id, r.childCapexId)))[0]
+    : null;
   const [requestedBy] = await db.select().from(usersTable).where(eq(usersTable.id, r.requestedById));
   const approvedBy = r.approvedById
     ? (await db.select().from(usersTable).where(eq(usersTable.id, r.approvedById)))[0]
@@ -22,10 +25,13 @@ async function enrichReallocation(r: typeof reallocationsTable.$inferSelect) {
 
   return {
     id: r.id,
+    reallocationNumber: r.reallocationNumber,
     fromCapexId: r.fromCapexId,
     fromCapexCode: fromCapex?.capexCode ?? null,
     toCapexId: r.toCapexId,
     toCapexCode: toCapex?.capexCode ?? null,
+    childCapexId: r.childCapexId ?? null,
+    childCapexCode: childCapex?.capexCode ?? null,
     amount: Number(r.amount),
     reason: r.reason,
     status: r.status,
@@ -69,8 +75,16 @@ router.post("/reallocations", async (req, res) => {
   const body = CreateReallocationBody.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: body.error.issues });
   try {
+    const countResult = await db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(reallocationsTable);
+    const seq = (Number(countResult[0]?.count ?? 0) + 1).toString().padStart(3, "0");
+    const year = new Date().getFullYear();
+    const reallocationNumber = `REALL-${year}-${seq}`;
+
     const [r] = await db.insert(reallocationsTable).values({
       ...body.data,
+      reallocationNumber,
       amount: String(body.data.amount),
     }).returning();
 
