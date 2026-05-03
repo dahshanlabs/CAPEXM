@@ -10,9 +10,29 @@ import { BudgetBar } from "@/components/budget-bar";
 import { formatCurrency, formatCompactCurrency } from "@/lib/format";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Search, ExternalLink, ClipboardList, TrendingUp, Wallet, ArrowRightLeft } from "lucide-react";
+import { Search, ExternalLink, ClipboardList, ArrowRightLeft } from "lucide-react";
 import { useActiveUser } from "@/context/user-context";
+import { itemBelongsToDept } from "@/lib/departments";
 import { cn } from "@/lib/utils";
+
+// Category colour accents
+const CATEGORY_STYLES: Record<string, string> = {
+  "Buildings":              "bg-sky-500/10 text-sky-600 border-sky-500/20",
+  "Machinery & Equipment":  "bg-violet-500/10 text-violet-600 border-violet-500/20",
+  "Lab Equipment":          "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+  "Tools":                  "bg-orange-500/10 text-orange-600 border-orange-500/20",
+  "Fixtures & Furniture":   "bg-amber-500/10 text-amber-600 border-amber-500/20",
+};
+
+function CategoryBadge({ category }: { category?: string | null }) {
+  if (!category) return null;
+  const cls = CATEGORY_STYLES[category] ?? "bg-muted/60 text-muted-foreground border-border";
+  return (
+    <Badge variant="outline" className={cn("text-[10px] font-semibold whitespace-nowrap", cls)}>
+      {category}
+    </Badge>
+  );
+}
 
 export default function CapexList() {
   const [search, setSearch] = useState("");
@@ -21,8 +41,12 @@ export default function CapexList() {
   const { data: items, isLoading } = useListCapexItems({ year: new Date().getFullYear() });
 
   const filtered = (items ?? []).filter((c) => {
+    // Department-scoped view: filter by cost_center_code mapping
     if (isDepartment && activeUser?.department) {
-      if (c.category !== activeUser.department) return false;
+      if (!itemBelongsToDept(
+        { costCenterCode: c.costCenterCode ?? null, category: c.category ?? null },
+        activeUser.department
+      )) return false;
     }
     const matchSearch =
       c.capexCode.toLowerCase().includes(search.toLowerCase()) ||
@@ -31,9 +55,9 @@ export default function CapexList() {
     return matchSearch && matchStatus;
   });
 
-  const totalBudget = filtered.reduce((s, c) => s + c.approvedBudget, 0);
+  const totalBudget    = filtered.reduce((s, c) => s + c.approvedBudget, 0);
   const totalCommitted = filtered.reduce((s, c) => s + c.committedAmount, 0);
-  const totalPaid = filtered.reduce((s, c) => s + c.paidAmount, 0);
+  const totalPaid      = filtered.reduce((s, c) => s + c.paidAmount, 0);
 
   const pageTitle = isDepartment
     ? `${activeUser?.department ?? "Department"} Budget Lines`
@@ -123,7 +147,7 @@ function DeptTable({ items }: { items: any[] }) {
       <table className="w-full text-sm">
         <thead className="bg-muted/30 border-b border-border/60">
           <tr>
-            {["Code", "Description", "Category", "Status", "Request"].map((h, i) => (
+            {["Code", "Description", "Asset Type", "Status", "Request"].map((h, i) => (
               <th
                 key={h}
                 className={cn(
@@ -139,19 +163,25 @@ function DeptTable({ items }: { items: any[] }) {
         <tbody className="divide-y divide-border/40">
           {items.map((c) => (
             <tr key={c.id} className="hover:bg-muted/20 transition-colors group">
-              <td className="px-4 py-3 font-mono text-xs font-medium text-muted-foreground">{c.capexCode}</td>
-              <td className="px-4 py-3 font-medium text-sm max-w-xs">{c.description}</td>
-              <td className="px-4 py-3">
-                {c.category && (
-                  <Badge variant="secondary" className="text-[10px] font-semibold">
-                    {c.category}
-                  </Badge>
-                )}
+              <td className="px-4 py-3 font-mono text-xs font-semibold text-muted-foreground whitespace-nowrap">
+                {c.capexCode}
               </td>
-              <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
+              <td className="px-4 py-3 font-medium text-sm">
+                <span className="line-clamp-2 leading-snug">{c.description}</span>
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap">
+                <CategoryBadge category={c.category} />
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap">
+                <StatusBadge status={c.status} />
+              </td>
               <td className="px-4 py-3 text-right">
                 <Link href={`/capex/${c.id}`}>
-                  <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7 border-primary/30 text-primary hover:bg-primary/5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 text-xs h-7 border-primary/30 text-primary hover:bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
                     <ClipboardList className="w-3 h-3" /> Submit Request
                   </Button>
                 </Link>
@@ -171,15 +201,16 @@ function FullTable({ items }: { items: any[] }) {
         <thead className="bg-muted/30 border-b border-border/60">
           <tr>
             {[
-              { label: "Code", align: "left" },
-              { label: "Project", align: "left" },
-              { label: "Description", align: "left" },
-              { label: "Status", align: "left" },
-              { label: "Budget", align: "right" },
-              { label: "Committed", align: "right" },
-              { label: "Remaining", align: "right" },
-              { label: "Utilisation", align: "left" },
-              { label: "", align: "left" },
+              { label: "Code",        align: "left"  },
+              { label: "Project",     align: "left"  },
+              { label: "Description", align: "left"  },
+              { label: "Asset Type",  align: "left"  },
+              { label: "Status",      align: "left"  },
+              { label: "Budget",      align: "right" },
+              { label: "Committed",   align: "right" },
+              { label: "Remaining",   align: "right" },
+              { label: "Utilisation", align: "left"  },
+              { label: "",            align: "left"  },
             ].map(({ label, align }) => (
               <th
                 key={label}
@@ -195,8 +226,8 @@ function FullTable({ items }: { items: any[] }) {
         </thead>
         <tbody className="divide-y divide-border/40">
           {items.map((c) => {
-            const isChild = !!c.parentCapexId;
-            const utilPct = c.approvedBudget > 0 ? (c.committedAmount / c.approvedBudget) * 100 : 0;
+            const isChild  = !!c.parentCapexId;
+            const utilPct  = c.approvedBudget > 0 ? (c.committedAmount / c.approvedBudget) * 100 : 0;
             const overBudget = utilPct > 100;
             return (
               <tr
@@ -206,7 +237,7 @@ function FullTable({ items }: { items: any[] }) {
                   isChild ? "bg-muted/[0.04]" : ""
                 )}
               >
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {isChild && (
                       <ArrowRightLeft className="w-3 h-3 text-muted-foreground/40 shrink-0 rotate-90" />
@@ -216,18 +247,27 @@ function FullTable({ items }: { items: any[] }) {
                     </span>
                   </div>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 whitespace-nowrap">
                   <Link href={`/projects/${c.projectId}`} className="text-xs text-primary/70 hover:text-primary font-medium transition-colors">
                     {c.projectCode ?? "—"}
                   </Link>
                 </td>
-                <td className="px-4 py-3 max-w-xs">
+                <td className="px-4 py-3 max-w-[240px]">
                   <span className="text-sm text-foreground/90 leading-tight line-clamp-1">{c.description}</span>
                 </td>
-                <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
-                <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">{formatCurrency(c.approvedBudget)}</td>
-                <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-foreground">{formatCurrency(c.committedAmount)}</td>
-                <td className={cn("px-4 py-3 text-right font-mono text-xs font-semibold", overBudget ? "text-red-500" : "text-emerald-500")}>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <CategoryBadge category={c.category} />
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <StatusBadge status={c.status} />
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground whitespace-nowrap">
+                  {formatCurrency(c.approvedBudget)}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-foreground whitespace-nowrap">
+                  {formatCurrency(c.committedAmount)}
+                </td>
+                <td className={cn("px-4 py-3 text-right font-mono text-xs font-semibold whitespace-nowrap", overBudget ? "text-red-500" : "text-emerald-500")}>
                   {formatCurrency(c.remainingBudget)}
                 </td>
                 <td className="px-4 py-3 w-28">
